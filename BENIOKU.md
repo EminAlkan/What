@@ -51,16 +51,44 @@ Eski düzen ("Özel Mesaj (E/H)" ve "Özel Belge (E/H)" işaret sütunları) de 
 
 Hem mesaj hem belge varsa önce mesaj, 2–5 saniye sonra belge gönderilir.
 
-## 4. Gönderim
+## 4. Kullanım (sürüm 2.0)
 
-**Başlat**'a basın. Gönderim sürerken:
+**Kişiler sekmesi**
 
-- Telefonu kullanmayın, ekranı kilitlemeyin ve telefonu şarjda tutun.
-- İki mesaj arasında uygulama geri gelir ve geri sayım gösterir. **Durdur** ile istediğiniz an durdurabilirsiniz.
-- Gönderilen kişiler hatırlanır. Durdurup yeniden başlatırsanız ya da günlük limit dolarsa ertesi gün **kaldığı yerden** devam eder.
-- Art arda 3 hata olursa güvenlik için kendiliğinden durur.
-- **Raporu paylaş**, Excel'de açılabilen bir CSV verir (kime gitti, kime gitmedi).
-- **Yeni kampanya**, "gönderildi" kayıtlarını siler. Aynı listeye yeni bir mesaj atacaksanız önce buna basın.
+- **Excel Aç** ile listenizi seçin.
+- Her satırda kişinin mesajının ve dosyasının özel mi ortak mı olduğu yazar.
+- Kutuya dokunarak kime gönderileceğini seçin. **Tümünü Seç** hepsini işaretler.
+- Geçersiz numaralar soluk görünür ve seçilemez. Daha önce gönderilenler otomatik olarak seçilmez.
+- 👁 simgesi o kişiye gidecek mesajın önizlemesini açar.
+
+**Mesaj sekmesi**
+
+- **Aşağıdaki Mesajı Gönder:** Özel mesajı boş olanlara ortak mesaj gider.
+- **Sadece mesaj / Mesaj + dosya** seçimi.
+- **Mesajı dosyaya açıklama olarak ekle:** Mesaj, dosyanın altına yazılır.
+- **Ortak dosya seç:** Özel dosyası boş olanlara bu dosya gider.
+- **Önizleme:** Seçili kişiye tam olarak ne gideceğini gösterir. ◀ ▶ ile kişiler arasında gezin.
+
+**Gönderim**
+
+- **WhatsApp ile Gönder**'e basın. Sıra her zaman önce dosya, sonra mesaj.
+- Gönderim sırasında **telefonunuzu kullanabilirsiniz.** Ekranın üstünde, diğer uygulamaların üzerinde küçük bir panel durur. Panelde kişi, kalan süre, ilerleme ve **Durdur** düğmesi bulunur. Başlığından sürükleyebilir, "—" ile küçültebilirsiniz.
+  - **Yeşil satır:** Telefonu kullanabilirsiniz.
+  - **Turuncu satır:** Sıradaki mesaj hazır, ekranı birkaç saniye bırakın. Siz dokunurken program araya girmez.
+  - **Kırmızı satır:** Birkaç saniye WhatsApp'ta gönderiliyor, dokunmayın. Bitince kullandığınız uygulamaya geri döner.
+- Telefon kilitliyse kilidi açmanızı bekler. Gönderim sürerken ekran kapanmaz.
+- Bitince özet çıkar (gönderildi / hata / atlandı). Raporu paylaşabilirsiniz.
+
+**⚙ Ayarlar**
+
+- Hız ayarları: Güvenli / Normal / Hızlı
+- Mola ve günlük limit
+- Gönderim saatleri
+- "Telefonu kullanırken araya girme" ve "kullandığım uygulamaya dön" seçenekleri
+- WhatsApp Business
+- Açılma bekleme süresi
+- Dosya klasörü ve ülke kodu
+- Rapor, günlük ve kayıt sıfırlama
 
 ## 5. Spam / ban riskini azaltmak için
 
