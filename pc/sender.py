@@ -95,6 +95,7 @@ class WhatsAppWeb:
         self.log = log
         self.driver = None
         self.browser = ""
+        self.hidden = False
 
     # ------------------------------------------------------------- tarayıcı
 
@@ -140,8 +141,29 @@ class WhatsAppWeb:
         o.add_argument("--start-maximized")
         o.add_argument("--lang=tr-TR")
         o.add_argument("--disable-blink-features=AutomationControlled")
+        # Pencere gizliyken / arka plandayken de tam hızda çalışsın
+        o.add_argument("--disable-backgrounding-occluded-windows")
+        o.add_argument("--disable-renderer-backgrounding")
+        o.add_argument("--disable-background-timer-throttling")
         o.add_experimental_option("excludeSwitches", ["enable-automation"])
         o.add_experimental_option("useAutomationExtension", False)
+
+    def hide(self):
+        """Tarayıcıyı ekran dışına alır; gönderim arka planda sürer."""
+        try:
+            self.driver.set_window_rect(x=-12000, y=0, width=1280, height=900)
+            self.hidden = True
+        except Exception:
+            pass
+
+    def show(self):
+        try:
+            self.driver.set_window_rect(x=40, y=40, width=1280, height=900)
+            self.driver.maximize_window()
+            self.driver.execute_script("window.focus();")
+            self.hidden = False
+        except Exception:
+            pass
 
     def quit(self):
         try:
@@ -218,11 +240,12 @@ class WhatsAppWeb:
 
     def send(self, phone: str, text: str, file_path: str | None, stop,
              caption: bool = False) -> tuple[bool, str]:
+        """Sıra: önce dosya, sonra mesaj. 'caption' seçiliyse mesaj dosyanın altına yazılır."""
         d = self.driver
         as_caption = bool(caption and text and file_path)
         url = f"https://web.whatsapp.com/send?phone={phone}"
-        if text and not as_caption:
-            url += "&text=" + quote(text)
+        if text and not file_path:
+            url += "&text=" + quote(text)   # sadece mesaj: kutuya hazır gelsin
         self._dismiss_alert()
         d.get(url)
         self._dismiss_alert()
@@ -243,29 +266,37 @@ class WhatsAppWeb:
             self.js("__wa.closeDialog()")
             return False, "Numara WhatsApp'ta yok veya geçersiz"
 
-        if text and not as_caption:
+        # 1) Dosya
+        if file_path:
+            self._human(stop)
+            ok, note, caption_done = self._send_file(file_path, text if as_caption else None, stop)
+            if not ok:
+                return False, note
+            if as_caption and caption_done:
+                return True, "dosya + açıklama"
+            if not text:
+                return True, "dosya"
+            self._human(stop, 1.5, 3.0)
+            # 2) Mesaj (dosyadan sonra)
+            try:
+                box = d.find_element(By.CSS_SELECTOR, 'footer div[contenteditable="true"]')
+                self._insert_text(box, text)
+            except Exception as e:
+                return False, f"Dosya gitti, mesaj yazılamadı: {str(e)[:80]}"
+            ok, note = self._press_send_in_chat(stop)
+            if not ok:
+                return False, "Dosya gitti, mesaj gitmedi: " + note
+            return True, "dosya + mesaj"
+
+        # Sadece mesaj
+        if text:
             if not self._wait(lambda: self.js("(__wa.box().innerText || '').trim().length > 0"), 15, stop):
                 return False, "Mesaj kutusuna metin gelmedi"
             ok, note = self._press_send_in_chat(stop)
             if not ok:
                 return False, note
-
-        if file_path:
-            self._human(stop, 2, 4) if (text and not as_caption) else self._human(stop)
-            ok, note, caption_done = self._send_file(file_path, text if as_caption else None, stop)
-            if not ok:
-                return False, ("Mesaj gitti, belge gitmedi: " if text and not as_caption else "") + note
-            if as_caption and not caption_done:
-                # Açıklama kutusu bulunamadıysa mesajı ayrıca gönder
-                self._human(stop)
-                box = d.find_element(By.CSS_SELECTOR, 'footer div[contenteditable="true"]')
-                self._insert_text(box, text)
-                ok, note = self._press_send_in_chat(stop)
-                if not ok:
-                    return False, "Dosya gitti, mesaj gitmedi: " + note
-                return True, "dosya + mesaj (ayrı)"
-            return True, "dosya + açıklama" if as_caption else ("mesaj + dosya" if text else "dosya")
-        return True, "mesaj"
+            return True, "mesaj"
+        return False, "Gönderilecek içerik yok"
 
     def _press_send_in_chat(self, stop) -> tuple[bool, str]:
         d = self.driver
@@ -403,6 +434,8 @@ class UI:
     def countdown(self, msg: str): pass
     def status(self, c: Contact, kind: str, text: str): pass   # kind: wait|sending|ok|error|skip
     def login(self, state: str): pass                           # off|qr|on
+    def hint(self, text: str, level: str = "info"): pass        # panel bilgi satırı
+    def summary(self, stats: dict): pass                        # bitiş özeti
 
 
 def sleep_countdown(sec: int, label: str, stop, ui: UI):
@@ -419,8 +452,11 @@ def sleep_countdown(sec: int, label: str, stop, ui: UI):
 def run_campaign(s: Settings, contacts: list[Contact], store: Store, wa, stop, ui: UI):
     """Verilen (işaretli) kişilere sırayla gönderir."""
     total = len(contacts)
-    ui.log(f"▶ Başladı: {total} kişi")
+    ui.log(f"▶ Başladı: {total} kişi  •  {wa.name}")
     fails = attempts = 0
+    stats = {"ok": 0, "error": 0, "skip": 0, "total": total, "stopped": False}
+    if hasattr(wa, "on_state"):
+        wa.on_state = ui.hint
     try:
         web = getattr(wa, "uses_login", False)
         if web:
@@ -432,6 +468,12 @@ def run_campaign(s: Settings, contacts: list[Contact], store: Store, wa, stop, u
             return
         if web:
             ui.login("on")
+            if s.hide_browser:
+                wa.hide()
+                ui.log("Tarayıcı arka plana alındı. Gönderim sürerken bilgisayarı kullanabilirsiniz.")
+            ui.hint("Arka planda çalışıyor: bilgisayarı kullanabilirsiniz", "ok")
+        else:
+            ui.hint("Arada bilgisayarı kullanabilirsiniz", "ok")
         for c in contacts:
             ui.status(c, "wait", "Sırada")
         for i, c in enumerate(contacts):
@@ -449,6 +491,7 @@ def run_campaign(s: Settings, contacts: list[Contact], store: Store, wa, stop, u
             text, fpath, note = plan_for(c, s)
             if note:  # WhatsApp'a gidilmeden atlanır
                 append_report(s.excel_path, c, False, note)
+                stats["skip"] += 1
                 ui.status(c, "skip", note)
                 ui.log(f"⚠ {label} ({c.phone}) atlandı — {note}")
                 continue
@@ -458,11 +501,13 @@ def run_campaign(s: Settings, contacts: list[Contact], store: Store, wa, stop, u
             append_report(s.excel_path, c, ok, info)
             if ok:
                 store.mark_sent(c.phone)
+                stats["ok"] += 1
                 fails = 0
                 ui.status(c, "ok", "Gönderildi" + (f" ({info})" if info else ""))
                 ui.log(f"✅ {label} ({c.phone})" + (f" — {info}" if info else ""))
             else:
                 fails += 1
+                stats["error"] += 1
                 ui.status(c, "error", info)
                 ui.log(f"❌ {label} ({c.phone}) — {info}")
                 if fails >= 3:
@@ -482,6 +527,7 @@ def run_campaign(s: Settings, contacts: list[Contact], store: Store, wa, stop, u
                 sleep_countdown(sec, "Sonraki mesaj", stop, ui)
         ui.log(f"■ Bitti. Bugün gönderilen: {store.today_count()}")
     except StopRequested:
+        stats["stopped"] = True
         ui.log("⏹ Durduruldu.")
     except WebDriverException as e:
         if not wa.alive():
@@ -491,3 +537,5 @@ def run_campaign(s: Settings, contacts: list[Contact], store: Store, wa, stop, u
             ui.log(f"❌ Tarayıcı hatası: {str(e).splitlines()[0][:200]}")
     finally:
         ui.countdown("")
+        ui.hint("", "info")
+        ui.summary(stats)

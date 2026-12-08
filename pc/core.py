@@ -57,6 +57,8 @@ class Settings:
     caption: bool = False         # mesajı dosyanın açıklaması olarak ekle
     method: str = "desktop"       # "desktop" = WhatsApp Masaüstü, "web" = WhatsApp Web
     country_code: str = "90"      # ülke kodu yazılmamış numaralara eklenir
+    hide_browser: bool = True     # Web: tarayıcı gizli, arka planda çalışsın
+    open_wait: float = 4.0        # Masaüstü: sohbetin açılması için beklenen süre (sn)
 
 
 # ----------------------------------------------------------------- metin yardımcıları

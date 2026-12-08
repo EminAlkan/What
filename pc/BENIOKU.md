@@ -9,29 +9,34 @@ Mesajlar telefonunuzdaki WhatsApp numarasından gider. Telefon, WhatsApp Web'e b
    Windows "Bilgisayarınız korundu" uyarısı verirse **Ek bilgi > Yine de çalıştır**'a basın. Program imzasız olduğu için bu uyarı çıkar.
 2. Üst kısımdan **gönderim yöntemini** seçin.
 
-### Yöntem 1: WhatsApp Masaüstü (varsayılan)
+### Yöntem 1: WhatsApp Masaüstü (hızlı)
 
-Bilgisayarınızda kurulu **WhatsApp uygulamasını** kullanır (Microsoft Store'daki WhatsApp). Tarayıcı açılmaz, hızlıdır.
+Bilgisayarınızda kurulu **WhatsApp uygulamasını** kullanır (Microsoft Store'daki WhatsApp).
 
 1. WhatsApp uygulamasını açın ve oturumunuzun açık olduğundan emin olun.
-2. Program her kişi için şunları yapar:
+2. Program her kişi için:
    - sohbeti açar
-   - mesajı ya da dosyayı panodan yapıştırır (Ctrl+V)
+   - önce dosyayı, sonra mesajı panodan yapıştırır (Ctrl+V)
    - Enter'a basar
-3. **Gönderim sırasında klavye ve fareye dokunmayın.** Program her tuştan önce WhatsApp penceresinin önde olduğunu kontrol eder. Başka bir pencere öne gelirse o kişiyi "hata" olarak işaretler ve başka bir yere yazmaz.
-4. Gönderim sırasında ana pencere küçülür. Sağ üstte, her zaman üstte duran küçük bir **durum paneli** çıkar. Durdurmak için oradaki **Durdur** düğmesine basın.
+3. **Arada bilgisayarınızı kullanabilirsiniz.** WhatsApp sadece gönderim anında birkaç saniye öne gelir:
+   - Siz yazarken ya da fareyi kullanırken araya girmez. Klavyeyi bırakmanızı bekler; köşedeki panel "klavye ve fareyi birkaç saniye bırakın" der.
+   - Gönderim bitince çalıştığınız pencereye geri döner.
+   - Paneldeki satır **kırmızı** iken (birkaç saniye) klavyeye dokunmayın.
+4. Program her tuştan önce WhatsApp'ın önde olduğunu kontrol eder. Değilse başka pencereye yazmaz, o kişiyi "hata" olarak işaretler.
 
-> Bu yöntemde program WhatsApp'ın içini okuyamaz. Numara WhatsApp'ta yoksa bunu fark edemez; "Durum" sütunu sadece "gönderme denendi" anlamına gelir.
-> Kesin sonuç istiyorsanız WhatsApp Web yöntemini kullanın.
+> Bu yöntemde program WhatsApp'ın içini okuyamaz. Numara WhatsApp'ta yoksa bunu fark edemez.
+> Kesin sonuç istiyorsanız Web yöntemini kullanın.
 
-### Yöntem 2: WhatsApp Web
+### Yöntem 2: WhatsApp Web (tamamen arka planda)
 
 1. Bilgisayarda Chrome ya da Edge olmalı. Edge her Windows'ta zaten var.
 2. Sağ üstteki **"● WhatsApp bağlı değil"** düğmesine basın. QR kodu telefonla okutun: **WhatsApp > Ayarlar > Bağlı cihazlar > Cihaz bağla**. Oturum bundan sonra hatırlanır.
-3. Her kişi için sayfa yeniden yüklenir. Bu yüzden masaüstü yönteminden yavaştır, ama:
-   - her mesajın **gerçekten gidip gitmediğini** kontrol eder
-   - numara WhatsApp'ta yoksa bunu fark eder
-   - gönderim sırasında bilgisayarı kullanabilirsiniz
+3. Gönderim başlayınca tarayıcı gizlenir ve **tamamen arka planda** çalışır; bilgisayarınızı istediğiniz gibi kullanabilirsiniz.
+   - Tarayıcıyı görmek için paneldeki **Tarayıcı** düğmesine ya da üstteki "WhatsApp bağlı" düğmesine basın.
+   - Gizlemek istemezseniz: **Ayarlar > Gönderim yöntemi**.
+4. Her mesajın **gerçekten gidip gitmediğini** kontrol eder ve numara WhatsApp'ta yoksa bunu fark eder.
+
+Bitince program kısa bir özet gösterir (gönderildi / hata / atlandı) ve raporu açmayı önerir.
 
 ## Excel düzeni
 
@@ -82,12 +87,12 @@ Sadece dosya adı yazarsanız dosya Excel'in klasöründe ve **Ayarlar > Dosya k
 - `{Merhaba|Selam|İyi günler}`: her kişiye bunlardan rastgele biri gider
 
 Resim ve videolar fotoğraf olarak, diğer dosyalar (PDF, Word, Excel…) belge olarak gider.
-Hem mesaj hem belge varsa önce mesaj, 2–4 saniye sonra belge gönderilir.
+Hem dosya hem mesaj varsa önce dosya, ardından mesaj gönderilir.
 
 ## Gönderim sırasında
 
 - Bilgisayarı uyku moduna almayın.
-- Masaüstü yönteminde klavye ve fareye dokunmayın. Web yönteminde sadece açılan tarayıcı penceresine dokunmayın.
+- Masaüstü yönteminde paneldeki satır kırmızıyken klavyeye dokunmayın. Web yönteminde hiçbir kısıtlama yok.
 - Gönderilen kişinin işareti kalkar. Durdurup tekrar **WhatsApp ile Gönder**'e basarsanız kalanlarla devam eder.
 - Art arda 3 hata olursa güvenlik için kendiliğinden durur.
 - Sonuçlar Excel'in yanına `<ListeAdı>_rapor.csv` olarak yazılır. **Rapor** düğmesi bu dosyayı açar.

@@ -30,6 +30,7 @@ jobs:
         run: >
           pyinstaller --noconfirm --onefile --windowed --name WaToplu
           --collect-all selenium --collect-all customtkinter --hidden-import openpyxl
+          --icon app.ico --add-data "app.ico;."
           wa_toplu.py
 
       - name: EXE kendi kendine test

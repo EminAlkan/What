@@ -17,6 +17,8 @@ import sys
 import time
 from pathlib import Path
 
+from core import StopRequested
+
 IS_WINDOWS = sys.platform == "win32"
 
 if IS_WINDOWS:
@@ -31,7 +33,7 @@ if IS_WINDOWS:
     CF_UNICODETEXT = 13
     CF_HDROP = 15
     KEYEVENTF_KEYUP = 0x0002
-    VK_CONTROL, VK_MENU, VK_RETURN, VK_V = 0x11, 0x12, 0x0D, 0x56
+    VK_CONTROL, VK_RETURN, VK_V, VK_F24 = 0x11, 0x0D, 0x56, 0x87
     SW_RESTORE = 9
     PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
@@ -72,14 +74,21 @@ if IS_WINDOWS:
     user32.GetWindowThreadProcessId.restype = wt.DWORD
     user32.GetWindowRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
     user32.BringWindowToTop.argtypes = [wt.HWND]
+    user32.IsWindow.argtypes = [wt.HWND]
+    user32.AttachThreadInput.argtypes = [wt.DWORD, wt.DWORD, wt.BOOL]
+    user32.AttachThreadInput.restype = wt.BOOL
+    kernel32.GetCurrentThreadId.restype = wt.DWORD
+    kernel32.GetTickCount.restype = wt.DWORD
+
+    class LASTINPUTINFO(ctypes.Structure):
+        _fields_ = [("cbSize", wt.UINT), ("dwTime", wt.DWORD)]
+
+    user32.GetLastInputInfo.argtypes = [ctypes.POINTER(LASTINPUTINFO)]
+    user32.GetLastInputInfo.restype = wt.BOOL
     WNDENUMPROC = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
     user32.EnumWindows.argtypes = [WNDENUMPROC, wt.LPARAM]
     shell32.DragQueryFileW.argtypes = [wt.HANDLE, wt.UINT, wt.LPWSTR, wt.UINT]
     shell32.DragQueryFileW.restype = wt.UINT
-
-
-class StopRequested(Exception):
-    pass
 
 
 # ----------------------------------------------------------------- pano
@@ -238,14 +247,36 @@ def press_enter():
     _key(VK_RETURN); time.sleep(0.04); _key(VK_RETURN, True)
 
 
+def idle_seconds() -> float:
+    """Kullanıcının klavye/fareye en son dokunmasından bu yana geçen süre."""
+    lii = LASTINPUTINFO()
+    lii.cbSize = ctypes.sizeof(LASTINPUTINFO)
+    if not user32.GetLastInputInfo(ctypes.byref(lii)):
+        return 999.0
+    return ((kernel32.GetTickCount() - lii.dwTime) & 0xFFFFFFFF) / 1000.0
+
+
 def bring_to_front(hwnd) -> bool:
+    """Pencereyi öne getirir (Windows'un odak kısıtını giriş kuyruğunu bağlayarak aşar)."""
+    if not hwnd or not user32.IsWindow(hwnd):
+        return False
     if user32.IsIconic(hwnd):
         user32.ShowWindow(hwnd, SW_RESTORE)
-    _key(VK_MENU)                     # Windows'un "öne getirme" kısıtını aşmak için Alt
-    user32.SetForegroundWindow(hwnd)
-    user32.BringWindowToTop(hwnd)
-    _key(VK_MENU, True)
-    time.sleep(0.3)
+    fg = user32.GetForegroundWindow()
+    me = kernel32.GetCurrentThreadId()
+    other = user32.GetWindowThreadProcessId(fg, None) if fg else 0
+    attached = bool(other and other != me and user32.AttachThreadInput(me, other, True))
+    try:
+        user32.SetForegroundWindow(hwnd)
+        user32.BringWindowToTop(hwnd)
+    finally:
+        if attached:
+            user32.AttachThreadInput(me, other, False)
+    time.sleep(0.2)
+    if user32.GetForegroundWindow() != hwnd:
+        _key(VK_F24); _key(VK_F24, True)   # zararsız tuş: odak iznini almak için
+        user32.SetForegroundWindow(hwnd)
+        time.sleep(0.25)
     return user32.GetForegroundWindow() == hwnd
 
 
@@ -254,10 +285,28 @@ def bring_to_front(hwnd) -> bool:
 class WhatsAppDesktop:
     name = "WhatsApp Masaüstü"
 
-    def __init__(self, log, open_wait: tuple[float, float] = (3.5, 5.5)):
+    def __init__(self, log, open_wait: float = 4.0):
         self.log = log
-        self.open_wait = open_wait
+        self.open_wait = (max(1.5, open_wait), max(1.5, open_wait) + 1.5)
         self.hwnd = None
+        self.on_state = None   # arayüze durum bildirimi: on_state(metin, seviye)
+
+    def _state(self, text: str, level: str = "info"):
+        if self.on_state:
+            try:
+                self.on_state(text, level)
+            except Exception:
+                pass
+
+    def _wait_idle(self, stop, need: float = 2.5, max_wait: float = 600):
+        """Kullanıcı yazarken/fareyi kullanırken araya girmemek için boşta kalmasını bekler."""
+        start = time.time()
+        warned = False
+        while idle_seconds() < need and time.time() - start < max_wait:
+            if not warned:
+                self._state("Sıradaki mesaj hazır: klavye ve fareyi birkaç saniye bırakın", "warn")
+                warned = True
+            self._sleep(stop, 0.4)
 
     def _sleep(self, stop, a: float, b: float | None = None):
         if stop.wait(random.uniform(a, b) if b else a):
@@ -302,6 +351,25 @@ class WhatsAppDesktop:
     def send(self, phone: str, text: str, file_path: str | None, stop,
              caption: bool = False) -> tuple[bool, str]:
         as_caption = bool(caption and text and file_path)
+        self._wait_idle(stop)
+        prev = user32.GetForegroundWindow()
+        self._state("Gönderiliyor: birkaç saniye klavye ve fareye dokunmayın", "busy")
+        try:
+            return self._send(phone, text, file_path, stop, as_caption)
+        finally:
+            self._restore(prev)
+            self._state("Arada bilgisayarı kullanabilirsiniz", "ok")
+
+    def _restore(self, prev):
+        """Gönderimden sonra kullanıcının çalıştığı pencereye geri döner."""
+        try:
+            wa = find_whatsapp_window()
+            if prev and prev != wa and user32.IsWindow(prev) and _process_name(prev) != "__self__":
+                bring_to_front(prev)
+        except Exception:
+            pass
+
+    def _send(self, phone, text, file_path, stop, as_caption) -> tuple[bool, str]:
         try:
             os.startfile(f"whatsapp://send?phone={phone}")
         except OSError as e:
@@ -309,19 +377,8 @@ class WhatsAppDesktop:
         self._sleep(stop, *self.open_wait)
         try:
             self._guard(stop)
-            if text and not as_caption:
-                set_clipboard_text(text)
-                self._sleep(stop, 0.4, 0.8)
-                self._guard(stop)
-                press_ctrl_v()
-                self._sleep(stop, 0.8, 1.6)
-                self._guard(stop)
-                press_enter()
-                self._sleep(stop, 1.2, 2.0)
-
+            # 1) Dosya
             if file_path:
-                if text and not as_caption:
-                    self._sleep(stop, 1.5, 3.0)
                 set_clipboard_files([file_path])
                 self._sleep(stop, 0.4, 0.8)
                 self._guard(stop)
@@ -336,13 +393,26 @@ class WhatsAppDesktop:
                 self._guard(stop)
                 press_enter()
                 size_mb = Path(file_path).stat().st_size / 1_048_576
-                self._sleep(stop, min(30.0, 2.5 + size_mb))  # yükleme için
+                self._sleep(stop, min(20.0, 2.0 + size_mb / 2))  # yükleme başlasın
+
+            # 2) Mesaj (dosyadan sonra)
+            if text and not as_caption:
+                if file_path:
+                    self._sleep(stop, 1.0, 2.0)
+                set_clipboard_text(text)
+                self._sleep(stop, 0.4, 0.8)
+                self._guard(stop)
+                press_ctrl_v()
+                self._sleep(stop, 0.8, 1.6)
+                self._guard(stop)
+                press_enter()
+                self._sleep(stop, 1.0, 1.6)
         except StopRequested:
             raise
         except Exception as e:
             return False, str(e)[:160]
         what = ("dosya + açıklama" if as_caption else
-                "mesaj + dosya" if (text and file_path) else "dosya" if file_path else "mesaj")
+                "dosya + mesaj" if (text and file_path) else "dosya" if file_path else "mesaj")
         return True, what
 
     def alive(self) -> bool:

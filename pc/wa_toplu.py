@@ -23,9 +23,10 @@ from tkinter import filedialog, messagebox, ttk
 import customtkinter as ctk
 from PIL import Image
 
-from core import Contact, Settings, Store, load_contacts, plan_for, report_path
+from core import Contact, Settings, Store, load_contacts, plan_for, report_path, resource_path
 
 TITLE = "WA Toplu Gönderim"
+APP_VERSION = "1.5"
 
 GREEN = "#128C7E"
 GREEN_DARK = "#0C6B60"
@@ -71,6 +72,16 @@ class QueueUI:
     def countdown(self, msg): self.q.put(("countdown", msg))
     def status(self, c, kind, text): self.q.put(("status", (c.row, kind, text)))
     def login(self, state): self.q.put(("login", state))
+    def hint(self, text, level="info"): self.q.put(("hint", (text, level)))
+    def summary(self, stats): self.q.put(("summary", stats))
+
+
+def set_icon(win):
+    """Pencere ikonunu ayarlar (customtkinter kendi ikonunu koymadan önce/sonra)."""
+    try:
+        win.iconbitmap(resource_path("app.ico"))
+    except Exception:
+        pass
 
 
 # =====================================================================================
@@ -87,6 +98,7 @@ class App(ctk.CTk):
         if sw < 1400 or sh < 860:
             self.after(50, lambda: self.state("zoomed"))
         self.configure(fg_color=BG)
+        set_icon(self)
 
         self.store = Store()
         self.s: Settings = self.store.load_settings()
@@ -154,7 +166,9 @@ class App(ctk.CTk):
         h.pack(fill="x")
         h.pack_propagate(False)
         ctk.CTkLabel(h, text="WA Toplu Gönderim", font=font(18, True), text_color="white").pack(
-            side="left", padx=(20, 18))
+            side="left", padx=(20, 4))
+        ctk.CTkLabel(h, text=f"v{APP_VERSION}", font=font(11), text_color="#A8DCD5").pack(
+            side="left", padx=(0, 16), pady=(6, 0))
         ctk.CTkButton(h, text="Excel Aç", width=110, height=34, corner_radius=8, font=font(13, True),
                       fg_color="white", text_color=GREEN, hover_color=GREEN_LIGHT,
                       command=self.pick_excel).pack(side="left")
@@ -496,9 +510,8 @@ class App(ctk.CTk):
     def _get_sender(self):
         if self.s.method == "web":
             return self._get_wa()
-        if self.desk is None:
-            from desktop import WhatsAppDesktop
-            self.desk = WhatsAppDesktop(self.ui.log)
+        from desktop import WhatsAppDesktop
+        self.desk = WhatsAppDesktop(self.ui.log, self.s.open_wait)
         return self.desk
 
     def _get_wa(self):
@@ -532,6 +545,10 @@ class App(ctk.CTk):
                 messagebox.showwarning(TITLE, "WhatsApp masaüstü uygulaması bulunamadı.\n"
                                               "Microsoft Store'dan kurup oturum açın.")
             return
+        if self.wa is not None and self.wa.alive() and self.l_login.cget("text").endswith("bağlı"):
+            self.wa.show()
+            return
+
         def job():
             self.ui.login("qr")
             ok = self._get_wa().wait_login(self.stop)
@@ -593,6 +610,28 @@ class App(ctk.CTk):
         if self.panel is not None and self.panel.winfo_exists():
             self.panel.l_count.configure(text=text)
 
+    def show_summary(self, st: dict):
+        self.close_panel()
+        if not (st.get("ok") or st.get("error") or st.get("skip") or st.get("stopped")):
+            return  # hiç gönderim denenmedi (ör. WhatsApp açılamadı); ayrıntı Günlük'te
+        try:
+            import winsound
+            winsound.MessageBeep(winsound.MB_ICONASTERISK)
+        except Exception:
+            pass
+        head = "Gönderim durduruldu." if st.get("stopped") else "Gönderim tamamlandı."
+        text = (f"{head}\n\n"
+                f"✓  Gönderildi: {st.get('ok', 0)}\n"
+                f"✕  Hata: {st.get('error', 0)}\n"
+                f"–  Atlandı: {st.get('skip', 0)}\n"
+                f"     Toplam seçili: {st.get('total', 0)}")
+        rp = report_path(self.s.excel_path) if self.s.excel_path else None
+        if rp and rp.exists() and hasattr(os, "startfile"):
+            if messagebox.askyesno(TITLE, text + "\n\nRapor dosyası açılsın mı?"):
+                os.startfile(rp)
+        else:
+            messagebox.showinfo(TITLE, text)
+
     def show_panel(self):
         if self.panel is not None and self.panel.winfo_exists():
             self.panel.destroy()
@@ -648,6 +687,7 @@ class App(ctk.CTk):
             return
         top = ctk.CTkToplevel(self)
         top.title("Günlük")
+        top.after(300, lambda: set_icon(top))
         top.geometry("640x420")
         top.configure(fg_color=BG)
         box = ctk.CTkTextbox(top, font=ctk.CTkFont(family="Consolas", size=12), wrap="word")
@@ -689,6 +729,11 @@ class App(ctk.CTk):
                     self.set_status(*val)
                 elif kind == "login":
                     self.set_login(val)
+                elif kind == "hint":
+                    if self.panel is not None and self.panel.winfo_exists():
+                        self.panel.set_hint(*val)
+                elif kind == "summary":
+                    self.after(300, lambda st=val: self.show_summary(st))
                 elif kind == "done":
                     self.b_send.configure(state="normal")
                     self.b_stop.configure(state="disabled")
@@ -724,9 +769,9 @@ class MiniPanel(ctk.CTkToplevel):
         self.title("WA Toplu Gönderim")
         self.configure(fg_color=CARD)
         self.resizable(False, False)
-        w, h = int(360 * app.k), int(178 * app.k)
+        w = int(380 * app.k)
         x = self.winfo_screenwidth() - w - 24
-        self.geometry(f"360x178+{x}+70")
+        self.geometry(f"380x196+{x}+70")
         self.attributes("-topmost", True)
         self.protocol("WM_DELETE_WINDOW", self.show_main)
 
@@ -752,9 +797,20 @@ class MiniPanel(ctk.CTkToplevel):
         ctk.CTkButton(row, text="Ana pencere", width=110, height=32, font=font(12), fg_color="transparent",
                       border_width=1, border_color=BORDER, text_color=TEXT, hover_color="#F3F4F6",
                       command=self.show_main).pack(side="right", padx=8)
-        if app.s.method != "web":
-            ctk.CTkLabel(body, text="Klavye ve fareye dokunmayın", font=font(11),
-                         text_color=ORANGE).pack(anchor="w", pady=(6, 0))
+        self.l_hint = ctk.CTkLabel(body, text="Hazırlanıyor…", font=font(11, True), text_color=MUTED,
+                                   anchor="w", corner_radius=6, fg_color="#F3F4F6")
+        self.l_hint.pack(fill="x", pady=(8, 0), ipady=3)
+        if app.s.method == "web":
+            ctk.CTkButton(row, text="Tarayıcı", width=74, height=32, font=font(12), fg_color="transparent",
+                          border_width=1, border_color=BORDER, text_color=TEXT, hover_color="#F3F4F6",
+                          command=lambda: app.wa and app.wa.show()).pack(side="right")
+        self.after(300, lambda: set_icon(self))
+
+    def set_hint(self, text, level):
+        colors = {"ok": ("#118C4F", "#E7F7EE"), "warn": (ORANGE, "#FFF4E5"),
+                  "busy": ("#B42318", "#FDECEC"), "info": (MUTED, "#F3F4F6")}
+        fg, bg = colors.get(level, colors["info"])
+        self.l_hint.configure(text=("  " + text) if text else "", text_color=fg, fg_color=bg)
 
     def update_progress(self, text, frac):
         if text:
@@ -775,7 +831,8 @@ class SettingsWindow(ctk.CTkToplevel):
         self.app = app
         s = app.collect_settings()
         self.title("Ayarlar")
-        self.geometry("560x600+120+80")
+        self.geometry("580x620+120+80")
+        self.after(300, lambda: set_icon(self))
         self.resizable(False, False)
         self.configure(fg_color=BG)
         self.transient(app)
@@ -784,6 +841,8 @@ class SettingsWindow(ctk.CTkToplevel):
             "min_delay", "max_delay", "break_every", "break_min", "break_max", "daily_limit",
             "hour_start", "hour_end", "folder", "country_code")}
         self.v_hours = tk.BooleanVar(value=s.use_hours)
+        self.v_hide = tk.BooleanVar(value=s.hide_browser)
+        self.v_wait = tk.StringVar(value=str(s.open_wait).rstrip("0").rstrip("."))
 
         wrap = ctk.CTkScrollableFrame(self, fg_color=BG)
         wrap.pack(fill="both", expand=True, padx=8, pady=8)
@@ -838,6 +897,17 @@ class SettingsWindow(ctk.CTkToplevel):
         ctk.CTkEntry(ff, textvariable=self.v["folder"], width=380).pack(side="left")
         ctk.CTkButton(ff, text="Seç…", width=70, command=self.pick_folder).pack(side="left", padx=8)
 
+        c6 = section("Gönderim yöntemi")
+        ctk.CTkCheckBox(c6, text="WhatsApp Web: tarayıcıyı gizle (arka planda çalışsın)", variable=self.v_hide,
+                        font=font(12), text_color=TEXT).grid(row=2, column=0, columnspan=4, sticky="w",
+                                                             padx=14, pady=(8, 4))
+        wf = ctk.CTkFrame(c6, fg_color="transparent")
+        wf.grid(row=3, column=0, columnspan=4, sticky="w", padx=14, pady=(4, 12))
+        ctk.CTkLabel(wf, text="WhatsApp Masaüstü: sohbetin açılmasını bekle", font=font(12),
+                     text_color=TEXT).pack(side="left")
+        ctk.CTkEntry(wf, textvariable=self.v_wait, width=56, justify="center").pack(side="left", padx=8)
+        ctk.CTkLabel(wf, text="sn  (yavaş bilgisayarda artırın)", font=font(11), text_color=MUTED).pack(side="left")
+
         c5 = section("Telefon numaraları", "Başında ülke kodu olmayan numaralara eklenir (Türkiye: 90).")
         num(c5, 2, 0, "Ülke kodu", "country_code", "")
         ctk.CTkLabel(c5, text="").grid(row=3, column=0, pady=2)
@@ -853,6 +923,8 @@ class SettingsWindow(ctk.CTkToplevel):
 
         bottom = ctk.CTkFrame(self, fg_color="transparent")
         bottom.pack(fill="x", padx=14, pady=(0, 14))
+        ctk.CTkLabel(bottom, text=f"WA Toplu Gönderim  •  sürüm {APP_VERSION}", font=font(11),
+                     text_color=MUTED).pack(side="left")
         ctk.CTkButton(bottom, text="Kaydet", width=140, height=38, font=font(13, True), fg_color=GREEN,
                       hover_color=GREEN_DARK, command=self.save).pack(side="right")
         ctk.CTkButton(bottom, text="Vazgeç", width=100, height=38, fg_color="transparent", border_width=1,
@@ -902,6 +974,11 @@ class SettingsWindow(ctk.CTkToplevel):
         s.hour_start = self.v["hour_start"].get().strip()
         s.hour_end = self.v["hour_end"].get().strip()
         s.folder = self.v["folder"].get().strip()
+        s.hide_browser = bool(self.v_hide.get())
+        try:
+            s.open_wait = min(20.0, max(1.5, float(self.v_wait.get().replace(",", "."))))
+        except ValueError:
+            pass
         cc = re.sub(r"\D", "", self.v["country_code"].get()) or "90"
         cc_changed = cc != s.country_code
         s.country_code = cc
@@ -937,6 +1014,8 @@ def selftest(args: list[str]) -> int:
         desktop.set_clipboard_files([args[0]])
         files = desktop.get_clipboard_files()
         assert files == [str(Path(args[0]).resolve())], files
+        idle = desktop.idle_seconds()
+        assert idle >= 0, idle
         wins = desktop.list_windows()
         desktop.find_whatsapp_window()
         out.write_text("OK\n" + "\n".join(str(c) for c in contacts) +
@@ -982,6 +1061,7 @@ def screenshot(args: list[str]) -> int:
         app.show_panel()
         app.set_progress("3 / 4  •  Mehmet Kaya", 0.6)
         app.set_countdown("Sonraki mesaj: 0:48")
+        app.panel.set_hint("Arada bilgisayarı kullanabilirsiniz", "ok")
         app.after(2000, step4)
 
     def step4():
