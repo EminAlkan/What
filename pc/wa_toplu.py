@@ -81,8 +81,11 @@ class App(ctk.CTk):
         ctk.set_default_color_theme("green")
         super().__init__()
         self.title(TITLE)
-        self.geometry("1200x720+20+20")
-        self.minsize(1020, 620)
+        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
+        self.geometry(f"{min(1320, sw - 40)}x{min(800, sh - 90)}+20+20")
+        self.minsize(960, 600)
+        if sw < 1400 or sh < 860:
+            self.after(50, lambda: self.state("zoomed"))
         self.configure(fg_color=BG)
 
         self.store = Store()
@@ -185,9 +188,9 @@ class App(ctk.CTk):
         cols = ("sec", "ad", "tel", "msg", "file", "status")
         self.tree = ttk.Treeview(tf, columns=cols, show="headings", style="WA.Treeview", selectmode="browse")
         for c, title, w, anchor, stretch in (
-            ("sec", "", 34, "center", False), ("ad", "Adı Soyadı", 130, "w", True),
-            ("tel", "Numara", 118, "w", False), ("msg", "Mesaj", 62, "center", False),
-            ("file", "Dosya", 62, "center", False), ("status", "Durum", 150, "w", True),
+            ("sec", "", 32, "center", False), ("ad", "Adı Soyadı", 110, "w", True),
+            ("tel", "Numara", 110, "w", False), ("msg", "Mesaj", 50, "center", False),
+            ("file", "Dosya", 50, "center", False), ("status", "Durum", 120, "w", True),
         ):
             w = int(w * self.k)
             self.tree.heading(c, text=title, anchor=anchor)
@@ -206,8 +209,9 @@ class App(ctk.CTk):
         self.tree.bind("<Button-1>", self._on_tree_click)
         self.tree.bind("<space>", lambda e: self._toggle_rows(self.tree.selection()))
         self.tree.bind("<<TreeviewSelect>>", lambda e: self.update_preview())
-        ctk.CTkLabel(left, text="☐ kutusuna tıklayarak seçin  •  satıra tıklayınca sağda önizleme görünür",
-                     font=font(11), text_color=MUTED).pack(anchor="w", padx=14, pady=(0, 10))
+        ctk.CTkLabel(left, text="☐ kutusuyla seçin  •  satıra tıklayınca önizleme görünür",
+                     font=font(11), text_color=MUTED, wraplength=360, justify="left").pack(
+            anchor="w", padx=14, pady=(0, 10))
 
         # --- Mesaj
         mid = self._card(body)
@@ -215,14 +219,14 @@ class App(ctk.CTk):
         ctk.CTkCheckBox(mid, text="Aşağıdaki Mesajı Gönder", variable=self.v_send_common, font=font(13, True),
                         text_color=TEXT, checkbox_width=20, checkbox_height=20,
                         command=self.update_preview).pack(anchor="w", padx=14, pady=(14, 0))
-        ctk.CTkLabel(mid, text="Excel'de özel mesajı boş olan kişilere gider.", font=font(11),
-                     text_color=MUTED).pack(anchor="w", padx=44)
+        ctk.CTkLabel(mid, text="Excel'de özel mesajı boş olanlara gider.", font=font(11),
+                     text_color=MUTED, wraplength=300, justify="left").pack(anchor="w", padx=(44, 14))
         self.t_msg = ctk.CTkTextbox(mid, wrap="word", font=font(13), fg_color="#F7F8FA", border_width=1,
                                     border_color=BORDER, corner_radius=8)
         self.t_msg.pack(fill="both", expand=True, padx=14, pady=(8, 4))
         self.t_msg.bind("<KeyRelease>", lambda e: self.update_preview())
-        ctk.CTkLabel(mid, text="{ad} = tam ad   •   {ilkad} = ilk ad   •   {Merhaba|Selam} = rastgele biri",
-                     font=font(11), text_color=MUTED).pack(anchor="w", padx=14)
+        ctk.CTkLabel(mid, text="{ad} tam ad  •  {ilkad} ilk ad  •  {Merhaba|Selam} rastgele biri",
+                     font=font(11), text_color=MUTED, wraplength=320, justify="left").pack(anchor="w", padx=14)
 
         ctk.CTkLabel(mid, text="Gönderim türü", font=font(12, True), text_color=TEXT).pack(
             anchor="w", padx=14, pady=(12, 4))
@@ -669,7 +673,7 @@ class SettingsWindow(ctk.CTkToplevel):
             ctk.CTkLabel(card, text=title, font=font(14, True), text_color=TEXT).grid(
                 row=0, column=0, columnspan=4, sticky="w", padx=14, pady=(12, 0))
             if sub:
-                ctk.CTkLabel(card, text=sub, font=font(11), text_color=MUTED).grid(
+                ctk.CTkLabel(card, text=sub, font=font(11), text_color=MUTED, justify="left").grid(
                     row=1, column=0, columnspan=4, sticky="w", padx=14)
             return card
 
@@ -699,8 +703,8 @@ class SettingsWindow(ctk.CTkToplevel):
         ctk.CTkLabel(hf, text="  –  ", font=font(12)).pack(side="left")
         ctk.CTkEntry(hf, textvariable=self.v["hour_end"], width=70, justify="center").pack(side="left")
 
-        c3 = section("Dosya klasörü", "Excel'de sadece dosya adı yazıyorsa (ör. ahmet.pdf) burada ve Excel'in\n"
-                                      "klasöründe aranır. Tam yol yazıyorsa gerek yok.")
+        c3 = section("Dosya klasörü", "Excel'de sadece dosya adı yazıyorsa (ör. ahmet.pdf) dosya burada\n"
+                                      "ve Excel'in klasöründe aranır. Tam yol yazıyorsa gerek yok.")
         ff = ctk.CTkFrame(c3, fg_color="transparent")
         ff.grid(row=2, column=0, columnspan=4, sticky="we", padx=14, pady=(6, 12))
         ctk.CTkEntry(ff, textvariable=self.v["folder"], width=380).pack(side="left")
