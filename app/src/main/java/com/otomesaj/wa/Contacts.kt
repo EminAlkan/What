@@ -1,18 +1,27 @@
 package com.otomesaj.wa
 
+import android.net.Uri
 import java.util.Locale
 import kotlin.random.Random
 
 data class Contact(
+    val row: Int,               // Excel satır numarası (benzersiz kimlik)
     val name: String,
     val phone: String,          // 905321234567 biçiminde
-    val personalMsg: Boolean,   // Özel Mesaj işaretli mi
-    val message: String,        // Kişiye özel mesaj
-    val personalFile: Boolean,  // Özel Belge işaretli mi
-    val fileName: String,       // Kişiye özel belge dosya adı
-)
+    val rawPhone: String,
+    val valid: Boolean,
+    val personalMsg: Boolean,   // kişiye özel mesaj var mı
+    val message: String,
+    val personalFile: Boolean,  // kişiye özel dosya var mı
+    val fileName: String,       // Excel'deki dosya adı (yoldan sadece ad alınır)
+) {
+    val label: String get() = name.ifBlank { "+$phone" }
+}
 
 data class ParseResult(val contacts: List<Contact>, val warnings: List<String>)
+
+/** Bir kişiye ne gideceği: mesaj, dosya ve (varsa) gönderilememe nedeni. */
+data class Plan(val text: String, val file: Uri?, val fileLabel: String, val note: String)
 
 object ContactParser {
 
@@ -62,21 +71,26 @@ object ContactParser {
         return normalize(t) in setOf("e", "evet", "x", "1", "true", "dogru", "yes", "y", "var", "ok")
     }
 
-    /** Türkiye numaralarını 90XXXXXXXXXX biçimine getirir; diğer ülke kodlarını olduğu gibi bırakır. */
-    fun normalizePhone(raw: String): String {
+    /** 0532.., 532.., +90 532.. -> 90532..  (ülke kodu ayarlardan) */
+    fun normalizePhone(raw: String, countryCode: String = "90"): String {
+        val cc = countryCode.filter { it.isDigit() }.ifEmpty { "90" }
         var d = raw.filter { it.isDigit() }
-        if (d.startsWith("00")) d = d.substring(2)
-        if (d.length == 11 && d.startsWith("0")) d = "9$d"           // 05321234567 -> 905321234567
-        if (d.length == 10 && d.startsWith("5")) d = "90$d"          // 5321234567  -> 905321234567
+        if (d.startsWith("00")) return d.substring(2)
+        if (raw.trim().startsWith("+")) return d
+        if (d.startsWith(cc) && d.length > 10) return d
+        d = d.trimStart('0')
+        if (d.length in 7..10) return cc + d
         return d
     }
+
+    fun isValidPhone(p: String): Boolean = p.length >= 11 && (!p.startsWith("90") || p.length == 12)
 
     /**
      * İki düzen desteklenir:
      *  Basit:    Ad | Telefon | Kişiye Özel Mesaj | Kişiye Özel Resim  (hücre doluysa özel, boşsa ortak)
      *  İşaretli: ... | Özel Mesaj (E/H) | Mesaj | Özel Belge (E/H) | Belge Yolu
      */
-    fun parse(allRows: List<List<String>>): ParseResult {
+    fun parse(allRows: List<List<String>>, countryCode: String = "90"): ParseResult {
         val warnings = ArrayList<String>()
         val rows = allRows.filter { r -> r.any { it.isNotBlank() } }
         if (rows.isEmpty()) return ParseResult(emptyList(), listOf("Dosya boş."))
@@ -95,10 +109,12 @@ object ContactParser {
             when (classify(h)) {
                 Kind.NAME -> if (nameCol == null) nameCol = i
                 Kind.PHONE -> if (phoneCol == null) phoneCol = i
-                Kind.MSG -> if (isFlagColumn(h, column(i))) { if (msgFlagCol == null) msgFlagCol = i }
-                            else if (msgCol == null) msgCol = i
-                Kind.FILE -> if (isFlagColumn(h, column(i))) { if (fileFlagCol == null) fileFlagCol = i }
-                             else if (fileCol == null) fileCol = i
+                Kind.MSG -> if (isFlagColumn(h, column(i))) {
+                    if (msgFlagCol == null) msgFlagCol = i
+                } else if (msgCol == null) msgCol = i
+                Kind.FILE -> if (isFlagColumn(h, column(i))) {
+                    if (fileFlagCol == null) fileFlagCol = i
+                } else if (fileCol == null) fileCol = i
                 null -> {}
             }
         }
@@ -113,14 +129,12 @@ object ContactParser {
         for ((idx, r) in data.withIndex()) {
             val rawPhone = r.getOrNull(pCol)?.trim().orEmpty()
             if (rawPhone.isEmpty()) continue
-            val phone = normalizePhone(rawPhone)
+            val phone = normalizePhone(rawPhone, countryCode)
             val lineNo = idx + 2
-            val valid = phone.length >= 11 || (!phone.startsWith("90") && phone.length >= 10)
+            val valid = isValidPhone(phone)
             if (!valid) {
-                warnings.add("Satır $lineNo: geçersiz numara \"$rawPhone\" atlandı.")
-                continue
-            }
-            if (!seen.add(phone)) {
+                warnings.add("Satır $lineNo: geçersiz numara \"$rawPhone\".")
+            } else if (!seen.add(phone)) {
                 warnings.add("Satır $lineNo: $phone listede tekrar ediyor, atlandı.")
                 continue
             }
@@ -128,8 +142,11 @@ object ContactParser {
             val fileRef = cell(r, fileCol).substringAfterLast('/').substringAfterLast('\\').trim()
             out.add(
                 Contact(
+                    row = lineNo,
                     name = cell(r, nameCol),
                     phone = phone,
+                    rawPhone = rawPhone,
+                    valid = valid,
                     personalMsg = if (msgFlagCol != null) isChecked(cell(r, msgFlagCol)) else message.isNotBlank(),
                     message = message,
                     personalFile = if (fileFlagCol != null) isChecked(cell(r, fileFlagCol)) else fileRef.isNotBlank(),
@@ -138,6 +155,52 @@ object ContactParser {
             )
         }
         return ParseResult(out, warnings)
+    }
+
+    /** Ekran görüntüsü / tanıtım için örnek liste. */
+    fun demo(): List<Contact> = listOf(
+        Contact(2, "Ahmet Yılmaz", "905321234567", "05321234567", true, true,
+            "Sayın {ad}, siparişiniz hazırdır.", true, "ahmet_fatura.pdf"),
+        Contact(3, "Ayşe Demir", "905339876543", "5339876543", true, false, "", false, ""),
+        Contact(4, "Mehmet Kaya", "905441112233", "+90 544 111 22 33", true, false, "", true, "mehmet_teklif.jpg"),
+        Contact(5, "Zeynep Şahin", "905551234567", "905551234567", true, true,
+            "{Merhaba|Selam} {ilkad} Hanım, randevunuz Cuma 14:00'te.", false, ""),
+        Contact(6, "Can Öztürk", "5550000", "5550000", false, false, "", false, ""),
+    )
+}
+
+object Planner {
+    /**
+     * Kişiye gidecekler: özel mesaj doluysa o, değilse (seçiliyse) ortak mesaj.
+     * Dosya modunda: özel dosya varsa klasörden o, yoksa ortak dosya.
+     */
+    fun planFor(c: Contact, s: SendSettings, commonMessage: String, commonFile: Uri?,
+                commonFileName: String, folderIndex: Map<String, Uri>?, folderChosen: Boolean): Plan {
+        val template = if (c.personalMsg && c.message.isNotBlank()) c.message
+        else if (s.sendCommon) commonMessage else ""
+        val text = TextUtil.render(template, c.name)
+        var file: Uri? = null
+        var label = ""
+        var note = ""
+        if (s.withFile) {
+            if (c.personalFile) {
+                when {
+                    c.fileName.isBlank() -> note = "Özel dosya işaretli ama dosya adı boş"
+                    !folderChosen -> note = "Özel dosya için Ayarlar'dan 'Dosya klasörü' seçin"
+                    folderIndex == null -> label = c.fileName   // önizlemede klasör henüz taranmadı
+                    else -> {
+                        file = folderIndex[c.fileName.lowercase()]
+                        label = c.fileName
+                        if (file == null) note = "Dosya klasörde bulunamadı: ${c.fileName}"
+                    }
+                }
+            } else if (commonFile != null) {
+                file = commonFile
+                label = commonFileName
+            }
+        }
+        if (note.isEmpty() && text.isBlank() && file == null && label.isEmpty()) note = "Gönderilecek mesaj/dosya yok"
+        return Plan(text, file, label, note)
     }
 }
 

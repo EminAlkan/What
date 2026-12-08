@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="wa_green">#128C7E</color>
+    <color name="wa_green_dark">#0C6B60</color>
+    <color name="wa_green_light">#E7F5F2</color>
+    <color name="wa_bright">#25D366</color>
+    <color name="wa_bubble">#D9FDD3</color>
+    <color name="wa_chat_bg">#EFEAE2</color>
+    <color name="bg">#F0F2F5</color>
+    <color name="card">#FFFFFF</color>
+    <color name="text">#1F2328</color>
+    <color name="muted">#667781</color>
+    <color name="border">#E3E6EA</color>
+    <color name="red">#E5484D</color>
+    <color name="orange">#D9822B</color>
+    <color name="blue">#2F6FDE</color>
+    <color name="ok_green">#118C4F</color>
+    <color name="hint_ok_bg">#E7F7EE</color>
+    <color name="hint_warn_bg">#FFF4E5</color>
+    <color name="hint_busy_bg">#FDECEC</color>
+    <color name="hint_info_bg">#F3F4F6</color>
+</resources>

@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">WA Toplu Gönderim</string>
     <string name="a11y_label">WA Toplu Gönderim</string>
-    <string name="a11y_desc">Excel listesindeki kişilere WhatsApp mesajı gönderirken \"Gönder\" düğmesine sizin yerinize basar. Başka hiçbir uygulamada işlem yapmaz.</string>
+    <string name="a11y_desc">Excel listesindeki kişilere WhatsApp mesajı gönderirken \"Gönder\" düğmesine sizin yerinize basar. Siz telefonu kullanırken araya girmemek için ekrana dokunduğunuzu fark eder. Başka uygulamalarda işlem yapmaz, hiçbir veri toplamaz veya göndermez.</string>
 </resources>

@@ -1,0 +1,164 @@
+package com.otomesaj.wa
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.widget.ImageButton
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.textfield.TextInputEditText
+import kotlinx.coroutines.launch
+
+class SettingsActivity : AppCompatActivity() {
+
+    private lateinit var store: Store
+    private val et = HashMap<String, TextInputEditText>()
+    private lateinit var swHours: MaterialSwitch
+    private lateinit var swIdle: MaterialSwitch
+    private lateinit var swReturn: MaterialSwitch
+    private lateinit var swBusiness: MaterialSwitch
+    private lateinit var tvFolder: TextView
+
+    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: SecurityException) {
+            }
+            store.folderUri = uri
+            showFolder()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_settings)
+        store = Store(this)
+
+        for ((key, id) in listOf(
+            "min" to R.id.etMin, "max" to R.id.etMax, "every" to R.id.etBreakEvery, "daily" to R.id.etDaily,
+            "bmin" to R.id.etBreakMin, "bmax" to R.id.etBreakMax, "hs" to R.id.etHourStart,
+            "he" to R.id.etHourEnd, "wait" to R.id.etOpenWait, "cc" to R.id.etCountry,
+        )) et[key] = findViewById(id)
+        swHours = findViewById(R.id.swHours)
+        swIdle = findViewById(R.id.swIdle)
+        swReturn = findViewById(R.id.swReturn)
+        swBusiness = findViewById(R.id.swBusiness)
+        tvFolder = findViewById(R.id.tvFolder)
+
+        val s = store.settings
+        et["min"]!!.setText(s.minDelaySec.toString())
+        et["max"]!!.setText(s.maxDelaySec.toString())
+        et["every"]!!.setText(s.breakEvery.toString())
+        et["daily"]!!.setText(s.dailyLimit.toString())
+        et["bmin"]!!.setText(s.breakMinMin.toString())
+        et["bmax"]!!.setText(s.breakMaxMin.toString())
+        et["hs"]!!.setText(s.hourStart)
+        et["he"]!!.setText(s.hourEnd)
+        et["wait"]!!.setText(s.openWaitSec.toString())
+        et["cc"]!!.setText(s.countryCode)
+        swHours.isChecked = s.useHours
+        swIdle.isChecked = s.waitIdle
+        swReturn.isChecked = s.returnToApp
+        swBusiness.isChecked = s.business
+        showFolder()
+
+        findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
+        findViewById<MaterialButton>(R.id.btnService).setOnClickListener {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+        findViewById<MaterialButton>(R.id.btnSafe).setOnClickListener { preset(45, 120, 20) }
+        findViewById<MaterialButton>(R.id.btnNormal).setOnClickListener { preset(20, 45, 25) }
+        findViewById<MaterialButton>(R.id.btnFast).setOnClickListener { preset(10, 20, 30) }
+        findViewById<MaterialButton>(R.id.btnFolder).setOnClickListener { pickFolder.launch(null) }
+        findViewById<MaterialButton>(R.id.btnReport).setOnClickListener { MainActivity.shareReport(this, store) }
+        findViewById<MaterialButton>(R.id.btnLog).setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Günlük")
+                .setMessage(SendState.log.value.ifBlank { "Henüz kayıt yok." }.take(6000))
+                .setPositiveButton("Kapat", null)
+                .show()
+        }
+        findViewById<MaterialButton>(R.id.btnReset).setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Kayıtlar sıfırlansın mı?")
+                .setMessage("\"Gönderildi\" kayıtları ve rapor silinir. Listedeki herkes yeniden seçilebilir hale gelir.")
+                .setPositiveButton("Sıfırla") { _, _ ->
+                    store.resetCampaign()
+                    SendState.statuses.value = emptyMap()
+                    Toast.makeText(this, "Sıfırlandı. Listeyi yeniden açın.", Toast.LENGTH_LONG).show()
+                }
+                .setNegativeButton("Vazgeç", null)
+                .show()
+        }
+        findViewById<TextView>(R.id.tvAbout).text = "WA Toplu Gönderim  •  sürüm $APP_VERSION"
+
+        val tvService = findViewById<TextView>(R.id.tvService)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                SendState.serviceOn.collect { on ->
+                    tvService.text = if (on) "✓  Açık, hazır" else "✕  Kapalı: Yüklü uygulamalar > WA Toplu Gönderim > Aç"
+                    tvService.setTextColor(ContextCompat.getColor(this@SettingsActivity, if (on) R.color.ok_green else R.color.red))
+                }
+            }
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        save()
+    }
+
+    private fun preset(a: Int, b: Int, every: Int) {
+        et["min"]!!.setText(a.toString())
+        et["max"]!!.setText(b.toString())
+        et["every"]!!.setText(every.toString())
+        Toast.makeText(this, "Hız ayarı uygulandı", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showFolder() {
+        tvFolder.text = store.folderUri?.let { folderLabel(it) } ?: "Klasör seçilmedi"
+    }
+
+    private fun folderLabel(uri: Uri): String =
+        "📁 " + (uri.lastPathSegment?.substringAfterLast(':')?.ifBlank { "Ana klasör" } ?: "seçildi")
+
+    private fun num(key: String, def: Int): Int = et[key]!!.text?.toString()?.trim()?.toIntOrNull() ?: def
+
+    private fun hm(key: String, def: String): String {
+        val t = et[key]!!.text?.toString()?.trim().orEmpty()
+        return if (Regex("^([01]?\\d|2[0-3]):[0-5]\\d$").matches(t)) t else def
+    }
+
+    private fun save() {
+        val old = store.settings
+        val a = num("min", 45).coerceAtLeast(10)
+        val b = num("max", 120).coerceAtLeast(10)
+        val bm = num("bmin", 10).coerceAtLeast(1)
+        val bx = num("bmax", 20).coerceAtLeast(1)
+        val cc = et["cc"]!!.text?.toString()?.filter { it.isDigit() }.orEmpty().ifEmpty { "90" }
+        store.settings = old.copy(
+            minDelaySec = minOf(a, b), maxDelaySec = maxOf(a, b),
+            breakEvery = num("every", 20).coerceAtLeast(0),
+            breakMinMin = minOf(bm, bx), breakMaxMin = maxOf(bm, bx),
+            dailyLimit = num("daily", 100).coerceAtLeast(1),
+            useHours = swHours.isChecked,
+            hourStart = hm("hs", old.hourStart), hourEnd = hm("he", old.hourEnd),
+            openWaitSec = num("wait", 3).coerceIn(1, 15),
+            countryCode = cc,
+            waitIdle = swIdle.isChecked,
+            returnToApp = swReturn.isChecked,
+            business = swBusiness.isChecked,
+        )
+    }
+}
