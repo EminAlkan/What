@@ -1,0 +1,229 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <!-- 1. İzin -->
+        <TextView
+            style="@style/TextAppearance.Material3.TitleMedium"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="1. Erişilebilirlik izni" />
+
+        <TextView
+            android:id="@+id/tvService"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="4dp" />
+
+        <Button
+            android:id="@+id/btnService"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="İzin ayarlarını aç" />
+
+        <!-- 2. Liste -->
+        <TextView
+            style="@style/TextAppearance.Material3.TitleMedium"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingTop="16dp"
+            android:text="2. Kişi listesi (Excel .xlsx veya .csv)" />
+
+        <Button
+            android:id="@+id/btnSheet"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Excel dosyası seç" />
+
+        <TextView
+            android:id="@+id/tvSheet"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Dosya seçilmedi" />
+
+        <Button
+            android:id="@+id/btnFolder"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Kişiye özel belgelerin klasörünü seç" />
+
+        <TextView
+            android:id="@+id/tvFolder"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Klasör seçilmedi (sadece özel belge varsa gerekli)" />
+
+        <!-- 3. Ortak içerik -->
+        <TextView
+            style="@style/TextAppearance.Material3.TitleMedium"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingTop="16dp"
+            android:text="3. Ortak mesaj ve belge" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Özel mesajı işaretli olmayan herkese gider. {ad} = kişinin adı, {ilkad} = ilk adı, {Merhaba|Selam|İyi günler} = rastgele biri."
+            android:textSize="12sp" />
+
+        <EditText
+            android:id="@+id/etMessage"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="top"
+            android:hint="{Merhaba|Selam} {ilkad}, ..."
+            android:inputType="textMultiLine|textCapSentences"
+            android:minLines="4" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnCommonFile"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Ortak belge/resim seç" />
+
+            <Button
+                android:id="@+id/btnClearFile"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Kaldır" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvCommonFile"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Ortak belge yok" />
+
+        <!-- 4. Ayarlar -->
+        <TextView
+            style="@style/TextAppearance.Material3.TitleMedium"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingTop="16dp"
+            android:text="4. Spam koruması" />
+
+        <GridLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:columnCount="2"
+            android:useDefaultMargins="true">
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Mesaj arası en az (sn)" />
+            <EditText android:layout_width="wrap_content" android:layout_height="wrap_content" android:id="@+id/etMin" android:ems="4" android:inputType="number" />
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Mesaj arası en çok (sn)" />
+            <EditText android:layout_width="wrap_content" android:layout_height="wrap_content" android:id="@+id/etMax" android:ems="4" android:inputType="number" />
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Kaç mesajda bir mola" />
+            <EditText android:layout_width="wrap_content" android:layout_height="wrap_content" android:id="@+id/etBreakEvery" android:ems="4" android:inputType="number" />
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Mola en az (dk)" />
+            <EditText android:layout_width="wrap_content" android:layout_height="wrap_content" android:id="@+id/etBreakMin" android:ems="4" android:inputType="number" />
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Mola en çok (dk)" />
+            <EditText android:layout_width="wrap_content" android:layout_height="wrap_content" android:id="@+id/etBreakMax" android:ems="4" android:inputType="number" />
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Günlük en fazla mesaj" />
+            <EditText android:layout_width="wrap_content" android:layout_height="wrap_content" android:id="@+id/etDaily" android:ems="4" android:inputType="number" />
+        </GridLayout>
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swBusiness"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="WhatsApp Business kullan" />
+
+        <!-- 5. Gönderim -->
+        <TextView
+            android:id="@+id/tvToday"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="12dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnStart"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:text="▶ Başlat" />
+
+            <Button
+                android:id="@+id/btnStop"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="⏹ Durdur" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvProgress"
+            style="@style/TextAppearance.Material3.TitleMedium"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:id="@+id/tvCountdown"
+            style="@style/TextAppearance.Material3.HeadlineSmall"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnReport"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:text="Raporu paylaş" />
+
+            <Button
+                android:id="@+id/btnReset"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Yeni kampanya" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvLog"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:paddingTop="8dp"
+            android:textIsSelectable="true"
+            android:textSize="12sp" />
+    </LinearLayout>
+</ScrollView>

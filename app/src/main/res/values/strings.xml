@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">WA Toplu Gönderim</string>
+    <string name="a11y_label">WA Toplu Gönderim</string>
+    <string name="a11y_desc">Excel listesindeki kişilere WhatsApp mesajı gönderirken \"Gönder\" düğmesine sizin yerinize basar. Başka hiçbir uygulamada işlem yapmaz.</string>
+</resources>
