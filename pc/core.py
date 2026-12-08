@@ -20,6 +20,10 @@ APP_NAME = "WaToplu"
 
 # ----------------------------------------------------------------- veri yapıları
 
+class StopRequested(Exception):
+    """Kullanıcı 'Durdur'a bastı."""
+
+
 @dataclass
 class Contact:
     row: int              # Excel satır numarası
@@ -51,6 +55,8 @@ class Settings:
     send_common: bool = True      # özel mesajı olmayanlara ortak mesaj gitsin
     mode: str = "file"            # "text" = sadece mesaj, "file" = mesaj + dosya
     caption: bool = False         # mesajı dosyanın açıklaması olarak ekle
+    method: str = "desktop"       # "desktop" = WhatsApp Masaüstü, "web" = WhatsApp Web
+    country_code: str = "90"      # ülke kodu yazılmamış numaralara eklenir
 
 
 # ----------------------------------------------------------------- metin yardımcıları
@@ -127,14 +133,20 @@ def cell_text(v) -> str:
     return str(v).strip()
 
 
-def normalize_phone(raw: str) -> str:
+def normalize_phone(raw: str, cc: str = "90") -> str:
+    """Numarayı uluslararası biçime getirir: 0532.., 532.., +90 532.. -> 90532..."""
+    cc = re.sub(r"\D", "", cc or "90") or "90"
     d = re.sub(r"\D", "", raw)
     if d.startswith("00"):
-        d = d[2:]
-    if len(d) == 11 and d.startswith("0"):
-        d = "9" + d            # 05321234567 -> 905321234567
-    if len(d) == 10 and d.startswith("5"):
-        d = "90" + d           # 5321234567 -> 905321234567
+        return d[2:]
+    if str(raw).strip().startswith("+"):
+        return d
+    if d.startswith(cc) and len(d) > 10:
+        return d
+    if d.startswith("0"):
+        d = d.lstrip("0")
+    if 7 <= len(d) <= 10:
+        return cc + d
     return d
 
 
@@ -181,7 +193,7 @@ def read_rows(path: str) -> list[list]:
     return [r for r in csv.reader(io.StringIO(text), delimiter=delim)]
 
 
-def parse_contacts(rows: list[list]) -> tuple[list[Contact], list[str]]:
+def parse_contacts(rows: list[list], cc: str = "90") -> tuple[list[Contact], list[str]]:
     """
     İki Excel düzeni desteklenir:
       Basit:  Ad | Telefon | Kişiye Özel Mesaj | Kişiye Özel Resim
@@ -230,8 +242,8 @@ def parse_contacts(rows: list[list]) -> tuple[list[Contact], list[str]]:
         raw_phone = get(r, "phone")
         if not raw_phone:
             continue
-        phone = normalize_phone(raw_phone)
-        valid = len(phone) >= 11 or (not phone.startswith("90") and len(phone) >= 10)
+        phone = normalize_phone(raw_phone, cc)
+        valid = len(phone) >= 11 and (not phone.startswith("90") or len(phone) == 12)
         if valid and phone in seen:
             warnings.append(f"Satır {idx}: {phone} listede tekrar ediyor, atlandı.")
             continue
@@ -252,8 +264,8 @@ def parse_contacts(rows: list[list]) -> tuple[list[Contact], list[str]]:
     return out, warnings
 
 
-def load_contacts(path: str) -> tuple[list[Contact], list[str]]:
-    return parse_contacts(read_rows(path))
+def load_contacts(path: str, cc: str = "90") -> tuple[list[Contact], list[str]]:
+    return parse_contacts(read_rows(path), cc)
 
 
 def resolve_file(ref: str, folder: str, excel_path: str) -> str | None:

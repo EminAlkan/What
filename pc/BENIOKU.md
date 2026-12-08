@@ -6,13 +6,32 @@ Mesajlar telefonunuzdaki WhatsApp numarasından gider. Telefon, WhatsApp Web'e b
 ## Kurulum
 
 1. `WaToplu.exe` dosyasını indirin. Kurulum gerekmez, çift tıklayıp açın.
-   - Windows "Bilgisayarınız korundu" uyarısı verirse **Ek bilgi > Yine de çalıştır** seçeneğine basın.
-     Program imzasız olduğu için bu uyarı çıkar.
-2. Bilgisayarda **Google Chrome** ya da **Microsoft Edge** olmalı. Edge her Windows'ta zaten var.
-   İlk açılışta tarayıcı sürücüsü otomatik indirilir. Bunun için internet gerekir.
-3. Sağ üstteki **"● WhatsApp bağlı değil"** düğmesine basın (ya da doğrudan **WhatsApp ile Gönder**'e basın).
-   Açılan pencerede QR kodu telefonla okutun: **WhatsApp > Ayarlar > Bağlı cihazlar > Cihaz bağla**.
-   Bunu bir kez yapmanız yeterli, oturum hatırlanır.
+   Windows "Bilgisayarınız korundu" uyarısı verirse **Ek bilgi > Yine de çalıştır**'a basın. Program imzasız olduğu için bu uyarı çıkar.
+2. Üst kısımdan **gönderim yöntemini** seçin.
+
+### Yöntem 1: WhatsApp Masaüstü (varsayılan)
+
+Bilgisayarınızda kurulu **WhatsApp uygulamasını** kullanır (Microsoft Store'daki WhatsApp). Tarayıcı açılmaz, hızlıdır.
+
+1. WhatsApp uygulamasını açın ve oturumunuzun açık olduğundan emin olun.
+2. Program her kişi için şunları yapar:
+   - sohbeti açar
+   - mesajı ya da dosyayı panodan yapıştırır (Ctrl+V)
+   - Enter'a basar
+3. **Gönderim sırasında klavye ve fareye dokunmayın.** Program her tuştan önce WhatsApp penceresinin önde olduğunu kontrol eder. Başka bir pencere öne gelirse o kişiyi "hata" olarak işaretler ve başka bir yere yazmaz.
+4. Gönderim sırasında ana pencere küçülür. Sağ üstte, her zaman üstte duran küçük bir **durum paneli** çıkar. Durdurmak için oradaki **Durdur** düğmesine basın.
+
+> Bu yöntemde program WhatsApp'ın içini okuyamaz. Numara WhatsApp'ta yoksa bunu fark edemez; "Durum" sütunu sadece "gönderme denendi" anlamına gelir.
+> Kesin sonuç istiyorsanız WhatsApp Web yöntemini kullanın.
+
+### Yöntem 2: WhatsApp Web
+
+1. Bilgisayarda Chrome ya da Edge olmalı. Edge her Windows'ta zaten var.
+2. Sağ üstteki **"● WhatsApp bağlı değil"** düğmesine basın. QR kodu telefonla okutun: **WhatsApp > Ayarlar > Bağlı cihazlar > Cihaz bağla**. Oturum bundan sonra hatırlanır.
+3. Her kişi için sayfa yeniden yüklenir. Bu yüzden masaüstü yönteminden yavaştır, ama:
+   - her mesajın **gerçekten gidip gitmediğini** kontrol eder
+   - numara WhatsApp'ta yoksa bunu fark eder
+   - gönderim sırasında bilgisayarı kullanabilirsiniz
 
 ## Excel düzeni
 
@@ -48,7 +67,13 @@ Sadece dosya adı yazarsanız dosya Excel'in klasöründe ve **Ayarlar > Dosya k
   - **WhatsApp ile Gönder** gönderimi başlatır, **İşlem Durdur** durdurur.
   - **Rapor** sonuç dosyasını Excel'de açar.
   - **Günlük** ayrıntılı kayıtları gösterir.
-- **⚙ Ayarlar:** Bekleme süreleri, mola, günlük limit, gönderim saatleri, dosya klasörü ve "gönderildi" kayıtlarını sıfırlama.
+- **⚙ Ayarlar:**
+  - Bekleme süreleri ve hazır hız ayarları (Güvenli / Normal / Hızlı)
+  - Mola ve günlük limit
+  - Gönderim saatleri
+  - Dosya klasörü
+  - Ülke kodu
+  - "Gönderildi" kayıtlarını sıfırlama
 
 **Mesajda kullanılabilecek kısaltmalar:**
 
@@ -61,8 +86,8 @@ Hem mesaj hem belge varsa önce mesaj, 2–4 saniye sonra belge gönderilir.
 
 ## Gönderim sırasında
 
-- Açılan tarayıcı penceresine dokunmayın. Bilgisayarı uyku moduna almayın.
-  Program simge durumunda kalabilir, başka işlerinizi yapabilirsiniz.
+- Bilgisayarı uyku moduna almayın.
+- Masaüstü yönteminde klavye ve fareye dokunmayın. Web yönteminde sadece açılan tarayıcı penceresine dokunmayın.
 - Gönderilen kişinin işareti kalkar. Durdurup tekrar **WhatsApp ile Gönder**'e basarsanız kalanlarla devam eder.
 - Art arda 3 hata olursa güvenlik için kendiliğinden durur.
 - Sonuçlar Excel'in yanına `<ListeAdı>_rapor.csv` olarak yazılır. **Rapor** düğmesi bu dosyayı açar.

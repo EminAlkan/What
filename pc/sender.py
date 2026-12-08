@@ -19,13 +19,9 @@ from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from core import Contact, Settings, Store, append_report, app_dir, plan_for
+from core import Contact, Settings, StopRequested, Store, append_report, app_dir, plan_for
 
 MEDIA_EXT = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".mp4", ".3gp", ".mov", ".m4v"}
-
-
-class StopRequested(Exception):
-    pass
 
 
 # ----------------------------------------------------------------- sayfa içi JS yardımcıları
@@ -74,6 +70,13 @@ __wa.captionBox = () => {
     .filter(e => visible(e) && !e.closest('footer') && !e.closest('#side'));
   return els.length ? els[els.length - 1] : null;
 };
+__wa.lastOut = () => {
+  const els = document.querySelectorAll('#main [data-id^="true_"], #main .message-out');
+  if (!els.length) return '0:';
+  const last = els[els.length - 1];
+  const withId = last.closest('[data-id]') || last;
+  return els.length + ':' + (withId.getAttribute('data-id') || '');
+};
 __wa.pending = () => document.querySelectorAll('#main [data-icon="msg-time"], #main [data-icon="status-time"]').length;
 __wa.closeDialog = () => {
   const d = document.querySelector('[role="dialog"], [data-animate-modal-popup="true"]');
@@ -85,6 +88,9 @@ return true;
 
 
 class WhatsAppWeb:
+    name = "WhatsApp Web"
+    uses_login = True
+
     def __init__(self, log):
         self.log = log
         self.driver = None
@@ -180,6 +186,9 @@ class WhatsAppWeb:
             time.sleep(step)
         return None
 
+    def prepare(self, stop) -> bool:
+        return self.wait_login(stop)
+
     def wait_login(self, stop, timeout: float = 600) -> bool:
         self.open()
         if self._wait(lambda: self.js("__wa.loggedIn()"), 8, stop):
@@ -260,20 +269,33 @@ class WhatsAppWeb:
 
     def _press_send_in_chat(self, stop) -> tuple[bool, str]:
         d = self.driver
+        before = self.js("__wa.lastOut()")
         self._human(stop)
         try:
             d.find_element(By.CSS_SELECTOR, 'footer div[contenteditable="true"]').send_keys(Keys.ENTER)
         except Exception:
-            self.js("__wa.clickSend()")
-        empty = "(__wa.box().innerText || '').trim().length === 0"
-        sent = self._wait(lambda: self.js(empty), 6, stop)
+            ActionChains(d).send_keys(Keys.ENTER).perform()
+        done = "(__wa.lastOut() !== arguments_before) || (__wa.box().innerText || '').trim().length === 0"
+        check = lambda: self.js(done.replace("arguments_before", repr(before)))
+        sent = self._wait(check, 6, stop)
         if not sent:
-            self.js("__wa.clickSend()")
-            sent = self._wait(lambda: self.js(empty), 8, stop)
+            self._real_click_send()
+            sent = self._wait(check, 8, stop)
         if not sent:
             return False, "Gönder tuşuna basılamadı"
         self._wait(lambda: self.js("__wa.pending() === 0"), 30, stop)
         return True, ""
+
+    def _real_click_send(self):
+        """JS tıklaması yetmezse gerçek fare tıklaması."""
+        try:
+            el = self.js("__wa.sendBtn()")
+            if el is not None:
+                ActionChains(self.driver).move_to_element(el).pause(0.2).click().perform()
+                return True
+        except Exception:
+            pass
+        return False
 
     def _send_file(self, path: str, caption: str | None, stop) -> tuple[bool, str, bool]:
         d = self.driver
@@ -296,6 +318,7 @@ class WhatsAppWeb:
                     return i
             return inputs[0]
 
+        before_id = self.js("__wa.lastOut()")
         if not self.js("__wa.clickAttach()"):
             return False, "Ek (ataç / +) düğmesi bulunamadı", False
         inp = self._wait(pick_input, 8, stop)
@@ -304,28 +327,42 @@ class WhatsAppWeb:
             return False, "Dosya seçme alanı bulunamadı", False
         inp.send_keys(path)
 
-        # Önizleme ekranındaki Gönder düğmesi
-        if not self._wait(lambda: self.js("!!__wa.sendBtn()"), 30, stop):
+        # Önizleme ekranı: açıklama kutusu ya da gönder düğmesi görünür
+        if not self._wait(lambda: self.js("!!__wa.captionBox() || !!__wa.sendBtn()"), 30, stop):
             ActionChains(d).send_keys(Keys.ESCAPE).perform()
-            return False, "Belge önizlemesi açılmadı", False
+            return False, "Dosya önizlemesi açılmadı", False
+        self._human(stop, 1.0, 2.0)
         caption_done = False
-        if caption:
-            box = self._wait(lambda: self.js("__wa.captionBox()"), 5, stop)
-            if box:
-                try:
-                    self._insert_text(box, caption)
-                    first = caption.strip().split("\n")[0][:15]
-                    caption_done = first in (box.text or "")
-                except Exception:
-                    caption_done = False
+        box = self.js("__wa.captionBox()")
+        if caption and box is not None:
+            try:
+                self._insert_text(box, caption)
+                first = caption.strip().split("\n")[0][:15]
+                caption_done = first in (box.text or "")
+            except Exception:
+                caption_done = False
         self._human(stop)
-        self.js("__wa.clickSend()")
-        closed = self._wait(lambda: self.js("!__wa.sendBtn()"), 15, stop)
-        if not closed:
+
+        # Gönder: önce açıklama kutusunda Enter (en güvenilir), olmazsa gerçek tıklama
+        def sent():
+            return self.js("__wa.lastOut()") != before_id
+
+        try:
+            if box is not None:
+                box.send_keys(Keys.ENTER)
+            else:
+                ActionChains(d).send_keys(Keys.ENTER).perform()
+        except Exception:
             ActionChains(d).send_keys(Keys.ENTER).perform()
-            closed = self._wait(lambda: self.js("!__wa.sendBtn()"), 10, stop)
-        if not closed:
-            return False, "Belge gönder düğmesine basılamadı", False
+        ok = self._wait(sent, 10, stop)
+        if not ok:
+            self._real_click_send()
+            ok = self._wait(sent, 10, stop)
+        if not ok:
+            ActionChains(d).send_keys(Keys.ENTER).perform()
+            ok = self._wait(sent, 8, stop)
+        if not ok:
+            return False, "Dosya eklendi ama gönderilemedi", False
         # Yükleme bitmeden sayfadan çıkılırsa belge gitmez
         done = self._wait(lambda: self.js("__wa.pending() === 0"), 180, stop, step=1)
         if not done:
@@ -379,18 +416,22 @@ def sleep_countdown(sec: int, label: str, stop, ui: UI):
     ui.countdown("")
 
 
-def run_campaign(s: Settings, contacts: list[Contact], store: Store, wa: WhatsAppWeb, stop, ui: UI):
+def run_campaign(s: Settings, contacts: list[Contact], store: Store, wa, stop, ui: UI):
     """Verilen (işaretli) kişilere sırayla gönderir."""
     total = len(contacts)
     ui.log(f"▶ Başladı: {total} kişi")
     fails = attempts = 0
     try:
-        ui.login("qr")
-        if not wa.wait_login(stop):
-            ui.login("off")
-            ui.log("❌ WhatsApp Web oturumu açılmadı.")
+        web = getattr(wa, "uses_login", False)
+        if web:
+            ui.login("qr")
+        if not wa.prepare(stop):
+            if web:
+                ui.login("off")
+                ui.log("❌ WhatsApp Web oturumu açılmadı.")
             return
-        ui.login("on")
+        if web:
+            ui.login("on")
         for c in contacts:
             ui.status(c, "wait", "Sırada")
         for i, c in enumerate(contacts):
@@ -425,7 +466,7 @@ def run_campaign(s: Settings, contacts: list[Contact], store: Store, wa: WhatsAp
                 ui.status(c, "error", info)
                 ui.log(f"❌ {label} ({c.phone}) — {info}")
                 if fails >= 3:
-                    ui.log("⛔ Art arda 3 hata. Güvenlik için durduruldu. WhatsApp Web'i kontrol edin.")
+                    ui.log(f"⛔ Art arda 3 hata. Güvenlik için durduruldu. {wa.name} penceresini kontrol edin.")
                     break
             attempts += 1
             ui.progress(f"{i + 1} / {total}  •  {label}", (i + 1) / max(total, 1))

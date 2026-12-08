@@ -107,6 +107,9 @@ class App(ctk.CTk):
         self.v_mode = tk.StringVar(value="Mesaj + dosya" if self.s.mode == "file" else "Sadece mesaj")
         self.v_caption = tk.BooleanVar(value=self.s.caption)
         self.v_all = tk.BooleanVar(value=True)
+        self.v_method = tk.StringVar(value="WhatsApp Web" if self.s.method == "web" else "WhatsApp Masaüstü")
+        self.desk = None
+        self.panel = None
 
         self._blank = ctk.CTkImage(light_image=Image.new("RGBA", (1, 1), (0, 0, 0, 0)), size=(1, 1))
         try:
@@ -121,6 +124,7 @@ class App(ctk.CTk):
         self.t_msg.insert("1.0", self.s.common_message)
         self._show_common_file()
         self._mode_changed()
+        self._method_changed()
         if self.s.excel_path and Path(self.s.excel_path).exists():
             self.load_excel(self.s.excel_path, show_warnings=False)
         else:
@@ -149,8 +153,8 @@ class App(ctk.CTk):
         h = ctk.CTkFrame(self, fg_color=GREEN, corner_radius=0, height=60)
         h.pack(fill="x")
         h.pack_propagate(False)
-        ctk.CTkLabel(h, text="WA Toplu Gönderim", font=font(19, True), text_color="white").pack(
-            side="left", padx=(20, 24))
+        ctk.CTkLabel(h, text="WA Toplu Gönderim", font=font(18, True), text_color="white").pack(
+            side="left", padx=(20, 18))
         ctk.CTkButton(h, text="Excel Aç", width=110, height=34, corner_radius=8, font=font(13, True),
                       fg_color="white", text_color=GREEN, hover_color=GREEN_LIGHT,
                       command=self.pick_excel).pack(side="left")
@@ -160,10 +164,16 @@ class App(ctk.CTk):
         ctk.CTkButton(h, text="⚙  Ayarlar", width=110, height=34, corner_radius=8, font=font(13),
                       fg_color=GREEN_DARK, hover_color="#095A51", command=self.open_settings).pack(
             side="right", padx=(8, 20))
-        self.l_login = ctk.CTkButton(h, text="●  WhatsApp bağlı değil", width=190, height=30, corner_radius=15,
+        self.l_login = ctk.CTkButton(h, text="●  WhatsApp bağlı değil", width=170, height=30, corner_radius=15,
                                      font=font(12), fg_color="#0E7A6E", hover_color="#095A51",
                                      text_color="#FFD6D6", command=self.connect_whatsapp)
         self.l_login.pack(side="right")
+        self.seg_method = ctk.CTkSegmentedButton(
+            h, values=["WhatsApp Masaüstü", "WhatsApp Web"], variable=self.v_method, font=font(12),
+            height=32, fg_color=GREEN_DARK, unselected_color=GREEN_DARK, unselected_hover_color="#095A51",
+            selected_color="#25B864", selected_hover_color="#1FA157", text_color="white",
+            command=lambda v: self._method_changed())
+        self.seg_method.pack(side="right", padx=10)
 
     def _build_body(self):
         body = ctk.CTkFrame(self, fg_color="transparent")
@@ -309,7 +319,7 @@ class App(ctk.CTk):
 
     def load_excel(self, path: str, show_warnings: bool):
         try:
-            contacts, warnings = load_contacts(path)
+            contacts, warnings = load_contacts(path, self.s.country_code)
         except PermissionError:
             messagebox.showerror(TITLE, "Dosya okunamadı. Excel'de açıksa kapatıp tekrar deneyin.")
             return
@@ -423,6 +433,7 @@ class App(ctk.CTk):
         s.send_common = bool(self.v_send_common.get())
         s.mode = "file" if self.v_mode.get() == "Mesaj + dosya" else "text"
         s.caption = bool(self.v_caption.get())
+        s.method = "web" if self.v_method.get() == "WhatsApp Web" else "desktop"
         return s
 
     def update_preview(self):
@@ -473,6 +484,23 @@ class App(ctk.CTk):
     def busy(self) -> bool:
         return self.worker is not None and self.worker.is_alive()
 
+    def _method_changed(self):
+        web = self.v_method.get() == "WhatsApp Web"
+        if web:
+            self.l_login.pack(side="right", before=self.seg_method)
+            self.set_login("on" if (self.wa is not None and self.wa.alive()) else "off")
+        else:
+            self.l_login.pack_forget()
+        self.collect_settings()
+
+    def _get_sender(self):
+        if self.s.method == "web":
+            return self._get_wa()
+        if self.desk is None:
+            from desktop import WhatsAppDesktop
+            self.desk = WhatsAppDesktop(self.ui.log)
+        return self.desk
+
     def _get_wa(self):
         if self.wa is None:
             from sender import WhatsAppWeb  # selenium yüklemesi uzun sürer; ilk kullanımda
@@ -496,6 +524,13 @@ class App(ctk.CTk):
 
     def connect_whatsapp(self):
         if self.busy():
+            return
+        if self.v_method.get() != "WhatsApp Web":
+            try:
+                os.startfile("whatsapp:")
+            except Exception:
+                messagebox.showwarning(TITLE, "WhatsApp masaüstü uygulaması bulunamadı.\n"
+                                              "Microsoft Store'dan kurup oturum açın.")
             return
         def job():
             self.ui.login("qr")
@@ -526,13 +561,21 @@ class App(ctk.CTk):
                f"•  Dosyalı: {n_file}\n")
         if problems:
             msg += f"\n⚠  {problems} kişide sorun var (dosya bulunamadı / içerik yok), bunlar atlanacak.\n"
-        msg += (f"\nBugün gönderilen: {self.store.today_count()} / {s.daily_limit}\n"
-                "Gönderim sırasında açılan tarayıcı penceresine dokunmayın.\n\nBaşlasın mı?")
+        msg += f"\nYöntem: {'WhatsApp Web' if s.method == 'web' else 'WhatsApp Masaüstü'}\n"
+        msg += f"Bugün gönderilen: {self.store.today_count()} / {s.daily_limit}\n\n"
+        if s.method == "web":
+            msg += "Gönderim sırasında açılan tarayıcı penceresine dokunmayın.\n\nBaşlasın mı?"
+        else:
+            msg += ("WhatsApp masaüstü uygulaması açık ve oturumu açık olmalı.\n"
+                    "Gönderim sırasında KLAVYE ve FAREYE DOKUNMAYIN. Durdurmak için köşedeki\n"
+                    "küçük paneldeki 'Durdur' düğmesini kullanın.\n\nBaşlasın mı?")
         if not messagebox.askyesno(TITLE, msg):
             return
         from sender import run_campaign
         self.pb.set(0)
-        self._run_bg(lambda: run_campaign(s, chosen, self.store, self._get_wa(), self.stop, self.ui))
+        sender = self._get_sender()
+        self._run_bg(lambda: run_campaign(s, chosen, self.store, sender, self.stop, self.ui))
+        self.show_panel()
 
     def stop_now(self):
         self.stop.set()
@@ -542,8 +585,30 @@ class App(ctk.CTk):
         self.l_progress.configure(text=tk_safe(text) or "Hazır")
         if frac is not None:
             self.pb.set(max(0.0, min(1.0, frac)))
+        if self.panel is not None and self.panel.winfo_exists():
+            self.panel.update_progress(tk_safe(text), frac)
+
+    def set_countdown(self, text):
+        self.l_countdown.configure(text=text)
+        if self.panel is not None and self.panel.winfo_exists():
+            self.panel.l_count.configure(text=text)
+
+    def show_panel(self):
+        if self.panel is not None and self.panel.winfo_exists():
+            self.panel.destroy()
+        self.panel = MiniPanel(self)
+        self.after(400, self.iconify)
+
+    def close_panel(self):
+        if self.panel is not None and self.panel.winfo_exists():
+            self.panel.destroy()
+        self.panel = None
+        self.deiconify()
+        self.lift()
 
     def set_login(self, state):
+        if state not in ("off", "qr", "on"):
+            return
         look = {"off": ("●  WhatsApp bağlı değil", "#FFD6D6"),
                 "qr": ("●  QR kodu okutun", "#FFE3B3"),
                 "on": ("●  WhatsApp bağlı", "#C9F7D8")}[state]
@@ -619,7 +684,7 @@ class App(ctk.CTk):
                 elif kind == "progress":
                     self.set_progress(*val)
                 elif kind == "countdown":
-                    self.l_countdown.configure(text=val)
+                    self.set_countdown(val)
                 elif kind == "status":
                     self.set_status(*val)
                 elif kind == "login":
@@ -627,8 +692,10 @@ class App(ctk.CTk):
                 elif kind == "done":
                     self.b_send.configure(state="normal")
                     self.b_stop.configure(state="disabled")
-                    self.l_countdown.configure(text="")
+                    self.set_countdown("")
                     self._update_counts()
+                    if self.panel is not None:
+                        self.close_panel()
         except queue.Empty:
             pass
         self.after(150, self.poll)
@@ -648,6 +715,60 @@ class App(ctk.CTk):
 
 # =====================================================================================
 
+class MiniPanel(ctk.CTkToplevel):
+    """Gönderim sırasında ekranın köşesinde her zaman üstte duran küçük durum paneli."""
+
+    def __init__(self, app: App):
+        super().__init__(app)
+        self.app = app
+        self.title("WA Toplu Gönderim")
+        self.configure(fg_color=CARD)
+        self.resizable(False, False)
+        w, h = int(360 * app.k), int(178 * app.k)
+        x = self.winfo_screenwidth() - w - 24
+        self.geometry(f"360x178+{x}+70")
+        self.attributes("-topmost", True)
+        self.protocol("WM_DELETE_WINDOW", self.show_main)
+
+        top = ctk.CTkFrame(self, fg_color=GREEN, corner_radius=0, height=34)
+        top.pack(fill="x")
+        top.pack_propagate(False)
+        method = "WhatsApp Web" if app.s.method == "web" else "WhatsApp Masaüstü"
+        ctk.CTkLabel(top, text=f"Gönderiliyor  •  {method}", font=font(12, True),
+                     text_color="white").pack(side="left", padx=12)
+        body = ctk.CTkFrame(self, fg_color=CARD)
+        body.pack(fill="both", expand=True, padx=14, pady=8)
+        self.l_prog = ctk.CTkLabel(body, text="Hazırlanıyor…", font=font(13, True), text_color=TEXT, anchor="w")
+        self.l_prog.pack(fill="x")
+        self.l_count = ctk.CTkLabel(body, text="", font=font(12), text_color=GREEN, anchor="w")
+        self.l_count.pack(fill="x")
+        self.pb = ctk.CTkProgressBar(body, height=8, progress_color=GREEN, fg_color="#E4E7EB")
+        self.pb.set(0)
+        self.pb.pack(fill="x", pady=(4, 8))
+        row = ctk.CTkFrame(body, fg_color="transparent")
+        row.pack(fill="x")
+        ctk.CTkButton(row, text="Durdur", width=110, height=32, font=font(13, True), fg_color=RED,
+                      hover_color=RED_DARK, command=app.stop_now).pack(side="right")
+        ctk.CTkButton(row, text="Ana pencere", width=110, height=32, font=font(12), fg_color="transparent",
+                      border_width=1, border_color=BORDER, text_color=TEXT, hover_color="#F3F4F6",
+                      command=self.show_main).pack(side="right", padx=8)
+        if app.s.method != "web":
+            ctk.CTkLabel(body, text="Klavye ve fareye dokunmayın", font=font(11),
+                         text_color=ORANGE).pack(anchor="w", pady=(6, 0))
+
+    def update_progress(self, text, frac):
+        if text:
+            self.l_prog.configure(text=text)
+        if frac is not None:
+            self.pb.set(max(0.0, min(1.0, frac)))
+
+    def show_main(self):
+        self.app.deiconify()
+        self.app.lift()
+
+
+# =====================================================================================
+
 class SettingsWindow(ctk.CTkToplevel):
     def __init__(self, app: App):
         super().__init__(app)
@@ -661,7 +782,7 @@ class SettingsWindow(ctk.CTkToplevel):
 
         self.v = {k: tk.StringVar(value=str(getattr(s, k))) for k in (
             "min_delay", "max_delay", "break_every", "break_min", "break_max", "daily_limit",
-            "hour_start", "hour_end", "folder")}
+            "hour_start", "hour_end", "folder", "country_code")}
         self.v_hours = tk.BooleanVar(value=s.use_hours)
 
         wrap = ctk.CTkScrollableFrame(self, fg_color=BG)
@@ -686,6 +807,13 @@ class SettingsWindow(ctk.CTkToplevel):
             ctk.CTkLabel(f, text=unit, font=font(11), text_color=MUTED).pack(side="left", padx=6)
 
         c1 = section("Spam koruması", "Mesajlar arası rastgele bekler, belli aralıklarla mola verir.")
+        pf = ctk.CTkFrame(c1, fg_color="transparent")
+        pf.grid(row=7, column=0, columnspan=4, sticky="w", padx=14, pady=(2, 12))
+        ctk.CTkLabel(pf, text="Hazır ayar:", font=font(12), text_color=MUTED).pack(side="left", padx=(0, 8))
+        for label, a, b, every in (("Güvenli", 45, 120, 20), ("Normal", 20, 45, 25), ("Hızlı", 10, 20, 30)):
+            ctk.CTkButton(pf, text=f"{label} ({a}–{b} sn)", width=120, height=28, font=font(11),
+                          fg_color=GREEN_LIGHT, text_color=GREEN, hover_color="#D3EEE8",
+                          command=lambda a=a, b=b, e=every: self.preset(a, b, e)).pack(side="left", padx=3)
         num(c1, 2, 0, "Mesaj arası en az", "min_delay", "sn")
         num(c1, 2, 2, "en çok", "max_delay", "sn")
         num(c1, 3, 0, "Her kaç mesajda mola", "break_every", "mesaj")
@@ -710,6 +838,10 @@ class SettingsWindow(ctk.CTkToplevel):
         ctk.CTkEntry(ff, textvariable=self.v["folder"], width=380).pack(side="left")
         ctk.CTkButton(ff, text="Seç…", width=70, command=self.pick_folder).pack(side="left", padx=8)
 
+        c5 = section("Telefon numaraları", "Başında ülke kodu olmayan numaralara eklenir (Türkiye: 90).")
+        num(c5, 2, 0, "Ülke kodu", "country_code", "")
+        ctk.CTkLabel(c5, text="").grid(row=3, column=0, pady=2)
+
         c4 = section("WhatsApp ve kayıtlar")
         bf = ctk.CTkFrame(c4, fg_color="transparent")
         bf.grid(row=2, column=0, columnspan=4, sticky="w", padx=14, pady=(8, 14))
@@ -728,6 +860,11 @@ class SettingsWindow(ctk.CTkToplevel):
                       command=self.destroy).pack(side="right", padx=8)
         self.after(150, self.lift)
         self.after(250, self.focus_force)
+
+    def preset(self, a, b, every):
+        self.v["min_delay"].set(str(a))
+        self.v["max_delay"].set(str(b))
+        self.v["break_every"].set(str(every))
 
     def pick_folder(self):
         p = filedialog.askdirectory(title="Dosyaların bulunduğu klasör", parent=self)
@@ -765,7 +902,12 @@ class SettingsWindow(ctk.CTkToplevel):
         s.hour_start = self.v["hour_start"].get().strip()
         s.hour_end = self.v["hour_end"].get().strip()
         s.folder = self.v["folder"].get().strip()
+        cc = re.sub(r"\D", "", self.v["country_code"].get()) or "90"
+        cc_changed = cc != s.country_code
+        s.country_code = cc
         self.app.store.save_settings(self.app.collect_settings())
+        if cc_changed and s.excel_path and Path(s.excel_path).exists():
+            self.app.load_excel(s.excel_path, show_warnings=False)
         self.app._update_counts()
         self.app.update_preview()
         if close:
@@ -787,7 +929,18 @@ def selftest(args: list[str]) -> int:
         assert contacts[2].phone == "905441112233" and contacts[2].personal_file and not contacts[2].personal_msg
         text, _f, _n = plan_for(contacts[1], Settings(common_message="Selam {ilkad}", mode="text"))
         assert text == "Selam Ayşe", text
-        out.write_text("OK\n" + "\n".join(str(c) for c in contacts), encoding="utf-8")
+        # Masaüstü modu: pano ve pencere fonksiyonları gerçekten çalışıyor mu?
+        import desktop
+        desktop.set_clipboard_text("Merhaba 😀\nikinci satır")
+        got = desktop.get_clipboard_text()
+        assert got == "Merhaba 😀\r\nikinci satır", repr(got)
+        desktop.set_clipboard_files([args[0]])
+        files = desktop.get_clipboard_files()
+        assert files == [str(Path(args[0]).resolve())], files
+        wins = desktop.list_windows()
+        desktop.find_whatsapp_window()
+        out.write_text("OK\n" + "\n".join(str(c) for c in contacts) +
+                       f"\npano: {got!r}\ndosya: {files}\npencere sayısı: {len(wins)}", encoding="utf-8")
         return 0
     except Exception:
         out.write_text("HATA\n" + traceback.format_exc(), encoding="utf-8")
@@ -823,6 +976,16 @@ def screenshot(args: list[str]) -> int:
 
     def step3():
         shot("2_ayarlar.png")
+        for w in app.winfo_children():
+            if isinstance(w, SettingsWindow):
+                w.destroy()
+        app.show_panel()
+        app.set_progress("3 / 4  •  Mehmet Kaya", 0.6)
+        app.set_countdown("Sonraki mesaj: 0:48")
+        app.after(2000, step4)
+
+    def step4():
+        shot("3_gonderim_paneli.png")
         app.destroy()
 
     app.after(2500, step2)

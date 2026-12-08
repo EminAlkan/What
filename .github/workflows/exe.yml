@@ -44,7 +44,7 @@ jobs:
         run: |
           python -c "from PIL import Image, ImageDraw; im=Image.new('RGB',(640,480)); d=ImageDraw.Draw(im); [d.line([(0,y),(640,y)], fill=(40+y//4, 120+y//6, 160-y//5)) for y in range(480)]; d.ellipse((220,140,420,340), fill=(250,200,80)); im.save('mehmet_teklif.jpg')"
           $p = Start-Process -FilePath pc\dist\WaToplu.exe -ArgumentList '--screenshot', "$PWD\shots", "$PWD\Kisi_Listesi_Sablonu.xlsx" -PassThru
-          if (-not $p.WaitForExit(90000)) { $p.Kill(); Write-Host "zaman asimi" }
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Host "zaman asimi" }
           Get-ChildItem shots
 
       - name: Ekran görüntülerini ayrı dala koy
