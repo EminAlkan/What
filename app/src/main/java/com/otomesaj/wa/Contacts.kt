@@ -24,22 +24,35 @@ object ContactParser {
         .replace('ö', 'o').replace('ş', 's').replace('ü', 'u')
         .replace(Regex("[^a-z0-9]"), "")
 
-    private enum class Col { NAME, PHONE, FLAG_MSG, MESSAGE, FLAG_FILE, FILE }
+    private enum class Kind { NAME, PHONE, MSG, FILE }
 
-    private fun classify(header: String): Col? {
+    private fun classify(header: String): Kind? {
         val h = normalize(header)
         if (h.isEmpty()) return null
-        val ozel = h.contains("ozel")
-        val fileWord = h.contains("belge") || h.contains("resim") || h.contains("dosya") || h.contains("gorsel")
+        val fileWord = listOf("belge", "resim", "dosya", "gorsel", "foto").any { h.contains(it) } || h.startsWith("ek")
         return when {
-            ozel && h.contains("mesaj") -> Col.FLAG_MSG
-            ozel && fileWord -> Col.FLAG_FILE
-            fileWord -> Col.FILE
-            h.contains("mesaj") || h == "not" || h.startsWith("not") -> Col.MESSAGE
-            h.startsWith("tel") || h.contains("telefon") || h.contains("gsm") || h.contains("numara") -> Col.PHONE
-            h == "ad" || h.startsWith("adsoyad") || h.startsWith("adi") || h.contains("isim") || h == "musteri" -> Col.NAME
+            fileWord && !h.contains("mesaj") -> Kind.FILE
+            h.contains("mesaj") || h.startsWith("not") || h == "aciklama" -> Kind.MSG
+            h.startsWith("tel") || h.contains("telefon") || h.contains("gsm") || h.contains("numara") || h == "cep" -> Kind.PHONE
+            h == "ad" || h.startsWith("adsoyad") || h.startsWith("adi") || h.contains("isim") || h == "musteri" || h == "kisi" -> Kind.NAME
             else -> null
         }
+    }
+
+    private val flagWords = setOf(
+        "e", "h", "evet", "hayir", "x", "1", "0", "true", "false", "dogru", "yanlis",
+        "yes", "no", "y", "n", "var", "yok", "ok"
+    )
+
+    private fun isFlagValue(v: String): Boolean =
+        v.trim() in setOf("✓", "✔", "☑", "✅", "☐", "✗", "-") || normalize(v) in flagWords
+
+    /** Sütun E/H işareti mi tutuyor, yoksa mesaj / dosya yolu mu? */
+    private fun isFlagColumn(header: String, values: List<String>): Boolean {
+        val filled = values.filter { it.isNotBlank() }
+        if (filled.isNotEmpty()) return filled.all { isFlagValue(it) }
+        val h = normalize(header)
+        return h.endsWith("eh") || h.contains("isaret")
     }
 
     fun isChecked(raw: String): Boolean {
@@ -58,43 +71,69 @@ object ContactParser {
         return d
     }
 
-    fun parse(rows: List<List<String>>): ParseResult {
+    /**
+     * İki düzen desteklenir:
+     *  Basit:    Ad | Telefon | Kişiye Özel Mesaj | Kişiye Özel Resim  (hücre doluysa özel, boşsa ortak)
+     *  İşaretli: ... | Özel Mesaj (E/H) | Mesaj | Özel Belge (E/H) | Belge Yolu
+     */
+    fun parse(allRows: List<List<String>>): ParseResult {
         val warnings = ArrayList<String>()
+        val rows = allRows.filter { r -> r.any { it.isNotBlank() } }
         if (rows.isEmpty()) return ParseResult(emptyList(), listOf("Dosya boş."))
 
         val header = rows[0]
-        val cols = HashMap<Col, Int>()
-        header.forEachIndexed { i, h -> classify(h)?.let { c -> cols.putIfAbsent(c, i) } }
+        val data = rows.drop(1)
+        fun column(i: Int) = data.map { it.getOrNull(i).orEmpty() }
 
-        val phoneCol = cols[Col.PHONE]
-            ?: return ParseResult(emptyList(), listOf("\"Telefon\" sütunu bulunamadı. İlk satırda başlıklar olmalı."))
-        if (cols[Col.NAME] == null) warnings.add("\"Ad\" sütunu bulunamadı; {ad} boş kalacak.")
+        var nameCol: Int? = null
+        var phoneCol: Int? = null
+        var msgCol: Int? = null
+        var msgFlagCol: Int? = null
+        var fileCol: Int? = null
+        var fileFlagCol: Int? = null
+        header.forEachIndexed { i, h ->
+            when (classify(h)) {
+                Kind.NAME -> if (nameCol == null) nameCol = i
+                Kind.PHONE -> if (phoneCol == null) phoneCol = i
+                Kind.MSG -> if (isFlagColumn(h, column(i))) { if (msgFlagCol == null) msgFlagCol = i }
+                            else if (msgCol == null) msgCol = i
+                Kind.FILE -> if (isFlagColumn(h, column(i))) { if (fileFlagCol == null) fileFlagCol = i }
+                             else if (fileCol == null) fileCol = i
+                null -> {}
+            }
+        }
+        val pCol = phoneCol
+            ?: return ParseResult(emptyList(), listOf("\"Telefon\" / \"Numara\" sütunu bulunamadı. İlk satırda başlıklar olmalı."))
+        if (nameCol == null) warnings.add("\"Ad\" sütunu bulunamadı; {ad} boş kalacak.")
 
-        fun cell(r: List<String>, c: Col): String = cols[c]?.let { r.getOrNull(it) }?.trim() ?: ""
+        fun cell(r: List<String>, c: Int?): String = c?.let { r.getOrNull(it) }?.trim() ?: ""
 
         val seen = HashSet<String>()
         val out = ArrayList<Contact>()
-        for ((idx, r) in rows.drop(1).withIndex()) {
-            val rawPhone = r.getOrNull(phoneCol)?.trim().orEmpty()
+        for ((idx, r) in data.withIndex()) {
+            val rawPhone = r.getOrNull(pCol)?.trim().orEmpty()
             if (rawPhone.isEmpty()) continue
             val phone = normalizePhone(rawPhone)
             val lineNo = idx + 2
-            if (phone.length < 10) {
-                warnings.add("Satır $lineNo: geçersiz telefon \"$rawPhone\" atlandı.")
+            val valid = phone.length >= 11 || (!phone.startsWith("90") && phone.length >= 10)
+            if (!valid) {
+                warnings.add("Satır $lineNo: geçersiz numara \"$rawPhone\" atlandı.")
                 continue
             }
             if (!seen.add(phone)) {
                 warnings.add("Satır $lineNo: $phone listede tekrar ediyor, atlandı.")
                 continue
             }
+            val message = cell(r, msgCol)
+            val fileRef = cell(r, fileCol).substringAfterLast('/').substringAfterLast('\\').trim()
             out.add(
                 Contact(
-                    name = cell(r, Col.NAME),
+                    name = cell(r, nameCol),
                     phone = phone,
-                    personalMsg = isChecked(cell(r, Col.FLAG_MSG)),
-                    message = cell(r, Col.MESSAGE),
-                    personalFile = isChecked(cell(r, Col.FLAG_FILE)),
-                    fileName = cell(r, Col.FILE).substringAfterLast('/').substringAfterLast('\\').trim(),
+                    personalMsg = if (msgFlagCol != null) isChecked(cell(r, msgFlagCol)) else message.isNotBlank(),
+                    message = message,
+                    personalFile = if (fileFlagCol != null) isChecked(cell(r, fileFlagCol)) else fileRef.isNotBlank(),
+                    fileName = fileRef,
                 )
             )
         }

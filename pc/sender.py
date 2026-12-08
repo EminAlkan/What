@@ -19,7 +19,7 @@ from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from core import Contact, Settings, Store, append_report, app_dir, render, resolve_file
+from core import Contact, Settings, Store, append_report, app_dir, plan_for
 
 MEDIA_EXT = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".mp4", ".3gp", ".mov", ".m4v"}
 
@@ -68,6 +68,11 @@ __wa.clickAttach = () => {
     if (el) { (el.closest('button,[role="button"]') || el).click(); return true; }
   }
   return false;
+};
+__wa.captionBox = () => {
+  const els = [...document.querySelectorAll('[contenteditable="true"]')]
+    .filter(e => visible(e) && !e.closest('footer') && !e.closest('#side'));
+  return els.length ? els[els.length - 1] : null;
 };
 __wa.pending = () => document.querySelectorAll('#main [data-icon="msg-time"], #main [data-icon="status-time"]').length;
 __wa.closeDialog = () => {
@@ -192,10 +197,22 @@ class WhatsAppWeb:
 
     # ------------------------------------------------------------- gönderim
 
-    def send(self, phone: str, text: str, file_path: str | None, stop) -> tuple[bool, str]:
+    def _insert_text(self, el, text: str):
+        """Emoji ve satır sonlarıyla birlikte metni bir yazı kutusuna ekler."""
         d = self.driver
+        d.execute_script("arguments[0].focus();", el)
+        for i, line in enumerate(text.split("\n")):
+            if i:
+                ActionChains(d).key_down(Keys.SHIFT).send_keys(Keys.ENTER).key_up(Keys.SHIFT).perform()
+            if line:
+                d.execute_script("document.execCommand('insertText', false, arguments[0]);", line)
+
+    def send(self, phone: str, text: str, file_path: str | None, stop,
+             caption: bool = False) -> tuple[bool, str]:
+        d = self.driver
+        as_caption = bool(caption and text and file_path)
         url = f"https://web.whatsapp.com/send?phone={phone}"
-        if text:
+        if text and not as_caption:
             url += "&text=" + quote(text)
         self._dismiss_alert()
         d.get(url)
@@ -217,32 +234,48 @@ class WhatsAppWeb:
             self.js("__wa.closeDialog()")
             return False, "Numara WhatsApp'ta yok veya geçersiz"
 
-        if text:
+        if text and not as_caption:
             if not self._wait(lambda: self.js("(__wa.box().innerText || '').trim().length > 0"), 15, stop):
                 return False, "Mesaj kutusuna metin gelmedi"
-            self._human(stop)
-            try:
-                box = d.find_element(By.CSS_SELECTOR, 'footer div[contenteditable="true"]')
-                box.send_keys(Keys.ENTER)
-            except Exception:
-                self.js("__wa.clickSend()")
-            sent = self._wait(lambda: self.js("(__wa.box().innerText || '').trim().length === 0"), 6, stop)
-            if not sent:
-                self.js("__wa.clickSend()")
-                sent = self._wait(lambda: self.js("(__wa.box().innerText || '').trim().length === 0"), 8, stop)
-            if not sent:
-                return False, "Gönder tuşuna basılamadı"
-            self._wait(lambda: self.js("__wa.pending() === 0"), 30, stop)
+            ok, note = self._press_send_in_chat(stop)
+            if not ok:
+                return False, note
 
         if file_path:
-            self._human(stop, 2, 4)
-            ok, note = self._send_file(file_path, stop)
+            self._human(stop, 2, 4) if (text and not as_caption) else self._human(stop)
+            ok, note, caption_done = self._send_file(file_path, text if as_caption else None, stop)
             if not ok:
-                return False, ("Mesaj gitti, belge gitmedi: " if text else "") + note
-            return True, "mesaj + belge" if text else "belge"
+                return False, ("Mesaj gitti, belge gitmedi: " if text and not as_caption else "") + note
+            if as_caption and not caption_done:
+                # Açıklama kutusu bulunamadıysa mesajı ayrıca gönder
+                self._human(stop)
+                box = d.find_element(By.CSS_SELECTOR, 'footer div[contenteditable="true"]')
+                self._insert_text(box, text)
+                ok, note = self._press_send_in_chat(stop)
+                if not ok:
+                    return False, "Dosya gitti, mesaj gitmedi: " + note
+                return True, "dosya + mesaj (ayrı)"
+            return True, "dosya + açıklama" if as_caption else ("mesaj + dosya" if text else "dosya")
+        return True, "mesaj"
+
+    def _press_send_in_chat(self, stop) -> tuple[bool, str]:
+        d = self.driver
+        self._human(stop)
+        try:
+            d.find_element(By.CSS_SELECTOR, 'footer div[contenteditable="true"]').send_keys(Keys.ENTER)
+        except Exception:
+            self.js("__wa.clickSend()")
+        empty = "(__wa.box().innerText || '').trim().length === 0"
+        sent = self._wait(lambda: self.js(empty), 6, stop)
+        if not sent:
+            self.js("__wa.clickSend()")
+            sent = self._wait(lambda: self.js(empty), 8, stop)
+        if not sent:
+            return False, "Gönder tuşuna basılamadı"
+        self._wait(lambda: self.js("__wa.pending() === 0"), 30, stop)
         return True, ""
 
-    def _send_file(self, path: str, stop) -> tuple[bool, str]:
+    def _send_file(self, path: str, caption: str | None, stop) -> tuple[bool, str, bool]:
         d = self.driver
         path = str(Path(path).resolve())
         media = Path(path).suffix.lower() in MEDIA_EXT
@@ -264,17 +297,27 @@ class WhatsAppWeb:
             return inputs[0]
 
         if not self.js("__wa.clickAttach()"):
-            return False, "Ek (ataç / +) düğmesi bulunamadı"
+            return False, "Ek (ataç / +) düğmesi bulunamadı", False
         inp = self._wait(pick_input, 8, stop)
         if not inp:
             ActionChains(d).send_keys(Keys.ESCAPE).perform()
-            return False, "Dosya seçme alanı bulunamadı"
+            return False, "Dosya seçme alanı bulunamadı", False
         inp.send_keys(path)
 
         # Önizleme ekranındaki Gönder düğmesi
         if not self._wait(lambda: self.js("!!__wa.sendBtn()"), 30, stop):
             ActionChains(d).send_keys(Keys.ESCAPE).perform()
-            return False, "Belge önizlemesi açılmadı"
+            return False, "Belge önizlemesi açılmadı", False
+        caption_done = False
+        if caption:
+            box = self._wait(lambda: self.js("__wa.captionBox()"), 5, stop)
+            if box:
+                try:
+                    self._insert_text(box, caption)
+                    first = caption.strip().split("\n")[0][:15]
+                    caption_done = first in (box.text or "")
+                except Exception:
+                    caption_done = False
         self._human(stop)
         self.js("__wa.clickSend()")
         closed = self._wait(lambda: self.js("!__wa.sendBtn()"), 15, stop)
@@ -282,12 +325,12 @@ class WhatsAppWeb:
             ActionChains(d).send_keys(Keys.ENTER).perform()
             closed = self._wait(lambda: self.js("!__wa.sendBtn()"), 10, stop)
         if not closed:
-            return False, "Belge gönder düğmesine basılamadı"
+            return False, "Belge gönder düğmesine basılamadı", False
         # Yükleme bitmeden sayfadan çıkılırsa belge gitmez
         done = self._wait(lambda: self.js("__wa.pending() === 0"), 180, stop, step=1)
         if not done:
-            return False, "Belge yüklemesi 3 dakikada bitmedi"
-        return True, ""
+            return False, "Belge yüklemesi 3 dakikada bitmedi", False
+        return True, "", caption_done
 
 
 # ----------------------------------------------------------------- kampanya döngüsü
@@ -319,8 +362,10 @@ def seconds_until_allowed(s: Settings) -> int:
 class UI:
     """Arayüze bildirim arabirimi (arayüz bunu kendi sınıfıyla doldurur)."""
     def log(self, msg: str): print(msg)
-    def progress(self, msg: str): pass
+    def progress(self, msg: str, frac: float | None = None): pass
     def countdown(self, msg: str): pass
+    def status(self, c: Contact, kind: str, text: str): pass   # kind: wait|sending|ok|error|skip
+    def login(self, state: str): pass                           # off|qr|on
 
 
 def sleep_countdown(sec: int, label: str, stop, ui: UI):
@@ -335,62 +380,57 @@ def sleep_countdown(sec: int, label: str, stop, ui: UI):
 
 
 def run_campaign(s: Settings, contacts: list[Contact], store: Store, wa: WhatsAppWeb, stop, ui: UI):
-    todo = [c for c in contacts if not store.is_sent(c.phone)]
-    skipped = len(contacts) - len(todo)
-    ui.log(f"▶ Başladı: {len(todo)} kişi" + (f" ({skipped} kişi daha önce gönderildi, atlanıyor)" if skipped else ""))
-    common_file = s.common_file.strip() or None
+    """Verilen (işaretli) kişilere sırayla gönderir."""
+    total = len(contacts)
+    ui.log(f"▶ Başladı: {total} kişi")
     fails = attempts = 0
     try:
+        ui.login("qr")
         if not wa.wait_login(stop):
+            ui.login("off")
             ui.log("❌ WhatsApp Web oturumu açılmadı.")
             return
-        for i, c in enumerate(todo):
+        ui.login("on")
+        for c in contacts:
+            ui.status(c, "wait", "Sırada")
+        for i, c in enumerate(contacts):
             wait = seconds_until_allowed(s)
             if wait:
                 ui.log(f"🌙 Gönderim saati dışında. {s.hour_start}'e kadar bekleniyor.")
                 sleep_countdown(wait, "Gönderim saati bekleniyor", stop, ui)
             if store.today_count() >= s.daily_limit:
-                ui.log(f"⛔ Günlük limit ({s.daily_limit}) doldu. Yarın 'Başlat'a basınca kaldığı yerden devam eder.")
+                ui.log(f"⛔ Günlük limit ({s.daily_limit}) doldu. Yarın kalanlar seçili olarak devam edebilirsiniz.")
                 break
 
             label = c.name or c.phone
-            ui.progress(f"{i + 1} / {len(todo)}  •  {label}")
+            ui.progress(f"{i + 1} / {total}  •  {label}", i / max(total, 1))
 
-            template = c.message if (c.personal_msg and c.message) else s.common_message
-            text = render(template, c.name)
-            fpath = None
-            note = ""
-            if c.personal_file:
-                if not c.file_ref:
-                    note = "Özel belge işaretli ama Belge Yolu boş"
-                else:
-                    fpath = resolve_file(c.file_ref, s.folder, s.excel_path)
-                    if not fpath:
-                        note = f"Belge bulunamadı: {c.file_ref}"
-            else:
-                fpath = common_file
-            if not note and not text and not fpath:
-                note = "Gönderilecek mesaj/belge yok"
+            text, fpath, note = plan_for(c, s)
             if note:  # WhatsApp'a gidilmeden atlanır
                 append_report(s.excel_path, c, False, note)
+                ui.status(c, "skip", note)
                 ui.log(f"⚠ {label} ({c.phone}) atlandı — {note}")
                 continue
 
-            ok, info = wa.send(c.phone, text, fpath, stop)
+            ui.status(c, "sending", "Gönderiliyor…")
+            ok, info = wa.send(c.phone, text, fpath, stop, caption=s.caption)
             append_report(s.excel_path, c, ok, info)
             if ok:
                 store.mark_sent(c.phone)
                 fails = 0
+                ui.status(c, "ok", "Gönderildi" + (f" ({info})" if info else ""))
                 ui.log(f"✅ {label} ({c.phone})" + (f" — {info}" if info else ""))
             else:
                 fails += 1
+                ui.status(c, "error", info)
                 ui.log(f"❌ {label} ({c.phone}) — {info}")
                 if fails >= 3:
                     ui.log("⛔ Art arda 3 hata. Güvenlik için durduruldu. WhatsApp Web'i kontrol edin.")
                     break
             attempts += 1
+            ui.progress(f"{i + 1} / {total}  •  {label}", (i + 1) / max(total, 1))
 
-            if i == len(todo) - 1:
+            if i == total - 1:
                 break
             if s.break_every > 0 and attempts % s.break_every == 0:
                 sec = random.randint(min(s.break_min, s.break_max) * 60, max(s.break_min, s.break_max) * 60)
@@ -404,9 +444,9 @@ def run_campaign(s: Settings, contacts: list[Contact], store: Store, wa: WhatsAp
         ui.log("⏹ Durduruldu.")
     except WebDriverException as e:
         if not wa.alive():
-            ui.log("❌ Tarayıcı kapandı. Tekrar 'Başlat'a basabilirsiniz, kaldığı yerden devam eder.")
+            ui.login("off")
+            ui.log("❌ Tarayıcı kapandı. Kalanları seçip tekrar gönderebilirsiniz.")
         else:
             ui.log(f"❌ Tarayıcı hatası: {str(e).splitlines()[0][:200]}")
     finally:
-        ui.progress("")
         ui.countdown("")

@@ -29,6 +29,8 @@ class Contact:
     message: str
     personal_file: bool
     file_ref: str         # Excel'deki belge yolu / adı
+    valid: bool = True    # numara geçerli mi
+    raw_phone: str = ""
 
 
 @dataclass
@@ -46,6 +48,9 @@ class Settings:
     use_hours: bool = True
     hour_start: str = "09:00"
     hour_end: str = "21:00"
+    send_common: bool = True      # özel mesajı olmayanlara ortak mesaj gitsin
+    mode: str = "file"            # "text" = sadece mesaj, "file" = mesaj + dosya
+    caption: bool = False         # mesajı dosyanın açıklaması olarak ekle
 
 
 # ----------------------------------------------------------------- metin yardımcıları
@@ -64,24 +69,39 @@ def normalize(s: str) -> str:
 
 
 def classify(header: str) -> str | None:
+    """Başlık türü: name, phone, msg (mesaj ya da mesaj işareti), file (dosya ya da dosya işareti)."""
     h = normalize(header)
     if not h:
         return None
-    ozel = "ozel" in h
-    file_word = any(w in h for w in ("belge", "resim", "dosya", "gorsel"))
-    if ozel and "mesaj" in h:
-        return "flag_msg"
-    if ozel and file_word:
-        return "flag_file"
-    if file_word:
+    if (any(w in h for w in ("belge", "resim", "dosya", "gorsel", "foto")) or h.startswith("ek")) and "mesaj" not in h:
         return "file"
-    if "mesaj" in h or h.startswith("not"):
-        return "message"
-    if h.startswith("tel") or "telefon" in h or "gsm" in h or "numara" in h:
+    if "mesaj" in h or h.startswith("not") or h == "aciklama":
+        return "msg"
+    if h.startswith("tel") or "telefon" in h or "gsm" in h or "numara" in h or h in ("no", "cep"):
         return "phone"
-    if h == "ad" or h.startswith("adsoyad") or h.startswith("adi") or "isim" in h or h == "musteri":
+    if h == "ad" or h.startswith("adsoyad") or h.startswith("adi") or "isim" in h or h in ("musteri", "kisi"):
         return "name"
     return None
+
+
+_FLAG_WORDS = {"e", "h", "evet", "hayir", "x", "1", "0", "true", "false", "dogru", "yanlis",
+               "yes", "no", "y", "n", "var", "yok", "ok"}
+
+
+def is_flag_value(v) -> bool:
+    if isinstance(v, bool):
+        return True
+    t = cell_text(v)
+    return t in ("✓", "✔", "☑", "✅", "☐", "✗", "-") or normalize(t) in _FLAG_WORDS
+
+
+def _is_flag_column(header: str, values: list) -> bool:
+    """Sütun E/H işareti mi tutuyor, yoksa mesaj/dosya yolu mu?"""
+    h = normalize(header)
+    filled = [v for v in values if cell_text(v)]
+    if filled:
+        return all(is_flag_value(v) for v in filled)
+    return h.endswith("eh") or "isaret" in h or "evethayir" in h
 
 
 def is_checked(v) -> bool:
@@ -162,16 +182,39 @@ def read_rows(path: str) -> list[list]:
 
 
 def parse_contacts(rows: list[list]) -> tuple[list[Contact], list[str]]:
+    """
+    İki Excel düzeni desteklenir:
+      Basit:  Ad | Telefon | Kişiye Özel Mesaj | Kişiye Özel Resim
+              (hücre doluysa kişiye özel, boşsa ortak mesaj/dosya gider)
+      İşaretli: ... | Özel Mesaj (E/H) | Mesaj | Özel Belge (E/H) | Belge Yolu
+    """
     warnings: list[str] = []
+    rows = [r for r in rows if r and any(cell_text(v) for v in r)]
     if not rows:
         return [], ["Dosya boş."]
+    header = [cell_text(h) for h in rows[0]]
+    data = rows[1:]
+
+    def column(i):
+        return [r[i] if i < len(r) else None for r in data]
+
+    kinds: dict[str, list[int]] = {}
+    for i, h in enumerate(header):
+        k = classify(h)
+        if k:
+            kinds.setdefault(k, []).append(i)
+
     cols: dict[str, int] = {}
-    for i, h in enumerate(rows[0]):
-        c = classify(cell_text(h))
-        if c and c not in cols:
-            cols[c] = i
+    for k in ("name", "phone"):
+        if kinds.get(k):
+            cols[k] = kinds[k][0]
+    for k, content_key, flag_key in (("msg", "message", "flag_msg"), ("file", "file", "flag_file")):
+        for i in kinds.get(k, []):
+            key = flag_key if _is_flag_column(header[i], column(i)) else content_key
+            cols.setdefault(key, i)
+
     if "phone" not in cols:
-        return [], ['"Telefon" sütunu bulunamadı. İlk satırda başlıklar olmalı.']
+        return [], ['"Telefon" / "Numara" sütunu bulunamadı. İlk satırda başlıklar olmalı.']
     if "name" not in cols:
         warnings.append('"Ad" sütunu bulunamadı; {ad} boş kalacak.')
 
@@ -183,26 +226,28 @@ def parse_contacts(rows: list[list]) -> tuple[list[Contact], list[str]]:
 
     out: list[Contact] = []
     seen: set[str] = set()
-    for idx, r in enumerate(rows[1:], start=2):
+    for idx, r in enumerate(data, start=2):
         raw_phone = get(r, "phone")
         if not raw_phone:
             continue
         phone = normalize_phone(raw_phone)
-        if len(phone) < 10:
-            warnings.append(f'Satır {idx}: geçersiz telefon "{raw_phone}" atlandı.')
-            continue
-        if phone in seen:
+        valid = len(phone) >= 11 or (not phone.startswith("90") and len(phone) >= 10)
+        if valid and phone in seen:
             warnings.append(f"Satır {idx}: {phone} listede tekrar ediyor, atlandı.")
             continue
-        seen.add(phone)
+        if valid:
+            seen.add(phone)
+        else:
+            warnings.append(f'Satır {idx}: geçersiz numara "{raw_phone}".')
+        message = get(r, "message")
+        file_ref = get(r, "file")
+        personal_msg = is_checked(get(r, "flag_msg", raw=True)) if "flag_msg" in cols else bool(message)
+        personal_file = is_checked(get(r, "flag_file", raw=True)) if "flag_file" in cols else bool(file_ref)
         out.append(Contact(
-            row=idx,
-            name=get(r, "name"),
-            phone=phone,
-            personal_msg=is_checked(get(r, "flag_msg", raw=True)),
-            message=get(r, "message"),
-            personal_file=is_checked(get(r, "flag_file", raw=True)),
-            file_ref=get(r, "file"),
+            row=idx, name=get(r, "name"), phone=phone,
+            personal_msg=personal_msg, message=message,
+            personal_file=personal_file, file_ref=file_ref,
+            valid=valid, raw_phone=raw_phone,
         ))
     return out, warnings
 
@@ -232,6 +277,32 @@ def resolve_file(ref: str, folder: str, excel_path: str) -> str | None:
                 if f.lower() == name:
                     return str(Path(root) / f)
     return None
+
+
+# ----------------------------------------------------------------- gönderim planı
+
+def plan_for(c: Contact, s: Settings) -> tuple[str, str | None, str]:
+    """Bir kişiye ne gidecek: (mesaj, dosya yolu, hata notu)."""
+    if c.personal_msg and c.message:
+        template = c.message
+    else:
+        template = s.common_message if s.send_common else ""
+    text = render(template, c.name)
+    fpath, note = None, ""
+    if s.mode == "file":
+        if c.personal_file:
+            if not c.file_ref:
+                note = "Özel dosya işaretli ama dosya yolu boş"
+            else:
+                fpath = resolve_file(c.file_ref, s.folder, s.excel_path)
+                if not fpath:
+                    note = f"Dosya bulunamadı: {c.file_ref}"
+        elif s.common_file.strip():
+            fpath = s.common_file.strip()
+    if not note and not text and not fpath:
+        note = "Gönderilecek mesaj/dosya yok"
+    return text, fpath, note
+
 
 
 # ----------------------------------------------------------------- kayıtlar

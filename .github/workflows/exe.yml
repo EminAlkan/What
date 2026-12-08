@@ -23,13 +23,13 @@ jobs:
           python-version: "3.12"
 
       - name: Paketleri kur
-        run: pip install selenium openpyxl pyinstaller
+        run: pip install selenium openpyxl customtkinter pillow pyinstaller
 
       - name: EXE derle
         working-directory: pc
         run: >
           pyinstaller --noconfirm --onefile --windowed --name WaToplu
-          --collect-all selenium --hidden-import openpyxl
+          --collect-all selenium --collect-all customtkinter --hidden-import openpyxl
           wa_toplu.py
 
       - name: EXE kendi kendine test
@@ -38,6 +38,20 @@ jobs:
           $p = Start-Process -FilePath pc\dist\WaToplu.exe -ArgumentList '--selftest', "$PWD\Kisi_Listesi_Sablonu.xlsx", "$PWD\selftest.txt" -Wait -PassThru
           Get-Content selftest.txt
           if ($p.ExitCode -ne 0) { exit 1 }
+
+      - name: Arayüz ekran görüntüsü
+        shell: pwsh
+        run: |
+          python -c "from PIL import Image, ImageDraw; im=Image.new('RGB',(640,480)); d=ImageDraw.Draw(im); [d.line([(0,y),(640,y)], fill=(40+y//4, 120+y//6, 160-y//5)) for y in range(480)]; d.ellipse((220,140,420,340), fill=(250,200,80)); im.save('mehmet_teklif.jpg')"
+          $p = Start-Process -FilePath pc\dist\WaToplu.exe -ArgumentList '--screenshot', "$PWD\shots", "$PWD\Kisi_Listesi_Sablonu.xlsx" -PassThru
+          if (-not $p.WaitForExit(90000)) { $p.Kill(); Write-Host "zaman asimi" }
+          Get-ChildItem shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ekran-goruntuleri
+          path: shots/
 
       - name: Dosyaları hazırla
         shell: pwsh
