@@ -76,8 +76,11 @@ jobs:
             adb shell settings put secure enabled_accessibility_services com.otomesaj.wa/com.otomesaj.wa.WaAccessibilityService
             adb shell settings put secure accessibility_enabled 1
             sleep 4
+            adb logcat -c
             adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --ei tab 0
-            sleep 8
+            sleep 20
+            adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --ei tab 0
+            sleep 4
             adb exec-out screencap -p > shots/1_kisiler.png
             adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --ei tab 1
             sleep 4
@@ -95,7 +98,8 @@ jobs:
             adb shell input keyevent KEYCODE_HOME
             sleep 3
             adb exec-out screencap -p > shots/5_panel.png
-            adb logcat -d -s AndroidRuntime:E > shots/crash.txt || true
+            adb logcat -d -b crash > shots/crash.txt || true
+            adb logcat -d | grep -iE "otomesaj|AndroidRuntime|FATAL" | tail -80 > shots/log.txt || true
             ls -la shots
 
       - name: Ekran görüntülerini ayrı dala koy
