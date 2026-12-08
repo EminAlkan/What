@@ -72,6 +72,8 @@ jobs:
           disable-animations: true
           script: |
             mkdir -p shots
+            adb shell settings put global hide_error_dialogs 1
+            sleep 30
             adb install -r WaToplu.apk
             adb shell settings put secure enabled_accessibility_services com.otomesaj.wa/com.otomesaj.wa.WaAccessibilityService
             adb shell settings put secure accessibility_enabled 1
@@ -83,16 +85,16 @@ jobs:
             sleep 4
             adb exec-out screencap -p > shots/1_kisiler.png
             adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --ei tab 1
-            sleep 4
+            sleep 6
             adb exec-out screencap -p > shots/2_mesaj.png
             adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --ei tab 1 --ez scroll true
-            sleep 4
+            sleep 6
             adb exec-out screencap -p > shots/3_onizleme.png
             adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --ez settings true
-            sleep 4
+            sleep 12
             adb exec-out screencap -p > shots/4_ayarlar.png
             adb shell input keyevent KEYCODE_BACK
-            sleep 1
+            sleep 3
             adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --ez panel true
             sleep 3
             adb shell input keyevent KEYCODE_HOME
