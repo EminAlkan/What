@@ -3,6 +3,10 @@ name: APK derle
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "pc/**"
+      - ".github/workflows/exe.yml"
+      - "README.md"
   workflow_dispatch:
 
 permissions:

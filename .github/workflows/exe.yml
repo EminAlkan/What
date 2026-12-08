@@ -1,0 +1,62 @@
+name: Windows EXE derle
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pc/**"
+      - "Kisi_Listesi_Sablonu.xlsx"
+      - ".github/workflows/exe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Paketleri kur
+        run: pip install selenium openpyxl pyinstaller
+
+      - name: EXE derle
+        working-directory: pc
+        run: >
+          pyinstaller --noconfirm --onefile --windowed --name WaToplu
+          --collect-all selenium --hidden-import openpyxl
+          wa_toplu.py
+
+      - name: EXE kendi kendine test
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath pc\dist\WaToplu.exe -ArgumentList '--selftest', "$PWD\Kisi_Listesi_Sablonu.xlsx", "$PWD\selftest.txt" -Wait -PassThru
+          Get-Content selftest.txt
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - name: Dosyaları hazırla
+        shell: pwsh
+        run: |
+          Copy-Item pc\dist\WaToplu.exe WaToplu.exe
+          Copy-Item pc\BENIOKU.md Kullanim_Kilavuzu.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WaToplu-exe
+          path: WaToplu.exe
+
+      - name: İndirme linkini yayınla (Releases)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete exe --yes --cleanup-tag || true
+          gh release create exe WaToplu.exe Kisi_Listesi_Sablonu.xlsx Kullanim_Kilavuzu.md \
+            --target "$GITHUB_SHA" \
+            --title "WA Toplu Gönderim - Windows (son sürüm)" \
+            --notes "WaToplu.exe dosyasını indirip çift tıklayın. Chrome veya Edge gerekir. Derleme: ${GITHUB_SHA::7}"
