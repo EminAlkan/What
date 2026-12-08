@@ -47,11 +47,16 @@ jobs:
           if (-not $p.WaitForExit(90000)) { $p.Kill(); Write-Host "zaman asimi" }
           Get-ChildItem shots
 
-      - uses: actions/upload-artifact@v4
+      - name: Ekran görüntülerini ayrı dala koy
         if: always()
-        with:
-          name: ekran-goruntuleri
-          path: shots/
+        shell: bash
+        run: |
+          mkdir -p /tmp/eg && cp shots/*.png /tmp/eg/ 2>/dev/null || exit 0
+          cd /tmp/eg
+          git init -q -b ekran-goruntuleri
+          git -c user.name=ci -c user.email=ci@example.com add -A
+          git -c user.name=ci -c user.email=ci@example.com commit -q -m "Arayüz ekran görüntüleri ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ekran-goruntuleri
 
       - name: Dosyaları hazırla
         shell: pwsh
