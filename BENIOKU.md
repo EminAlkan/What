@@ -36,14 +36,12 @@ Bunun için Android'in **Erişilebilirlik** iznini kullanır.
 
 | Sütun | Ne yazılır |
 |---|---|
-| Ad | Kişinin adı |
+| Adı Soyadı | Kişinin adı |
 | Telefon | 05xx…, 5xx…, +90 5xx… veya 905xx… (uygulama düzeltir) |
-| Özel Mesaj (E/H) | **E** ise o satırdaki "Mesaj" gider, değilse ortak mesaj gider |
-| Mesaj | Kişiye özel metin |
-| Özel Belge (E/H) | **E** ise "Belge Yolu"ndaki dosya gider, değilse ortak belge gider |
-| Belge Yolu | Sadece dosya adı, ör. `ahmet_fatura.pdf` (seçtiğiniz klasörde olmalı) |
+| Kişiye Özel Mesaj | **Dolu** ise bu mesaj gider, **boş** ise ortak mesaj gider |
+| Kişiye Özel Resim/Belge | **Dolu** ise bu dosya gider, **boş** ise ortak dosya gider. Telefonda sadece dosya adına bakılır; dosya seçtiğiniz klasörde olmalı |
 
-E/H yerine **Evet**, **X**, **1**, **✓** veya Excel onay kutusu (DOĞRU) da kullanılabilir.
+Eski düzen ("Özel Mesaj (E/H)" ve "Özel Belge (E/H)" işaret sütunları) de çalışır.
 
 **Mesajda kullanılabilecek kısaltmalar:**
 

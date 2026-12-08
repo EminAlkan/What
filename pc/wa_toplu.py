@@ -220,13 +220,13 @@ class App(ctk.CTk):
                         text_color=TEXT, checkbox_width=20, checkbox_height=20,
                         command=self.update_preview).pack(anchor="w", padx=14, pady=(14, 0))
         ctk.CTkLabel(mid, text="Excel'de özel mesajı boş olanlara gider.", font=font(11),
-                     text_color=MUTED, wraplength=300, justify="left").pack(anchor="w", padx=(44, 14))
+                     text_color=MUTED, justify="left", anchor="w").pack(anchor="w", padx=(44, 14))
         self.t_msg = ctk.CTkTextbox(mid, wrap="word", font=font(13), fg_color="#F7F8FA", border_width=1,
                                     border_color=BORDER, corner_radius=8)
         self.t_msg.pack(fill="both", expand=True, padx=14, pady=(8, 4))
         self.t_msg.bind("<KeyRelease>", lambda e: self.update_preview())
-        ctk.CTkLabel(mid, text="{ad} tam ad  •  {ilkad} ilk ad  •  {Merhaba|Selam} rastgele biri",
-                     font=font(11), text_color=MUTED, wraplength=320, justify="left").pack(anchor="w", padx=14)
+        ctk.CTkLabel(mid, text="{ad} tam ad  •  {ilkad} ilk ad\n{Merhaba|Selam} rastgele biri seçilir",
+                     font=font(11), text_color=MUTED, justify="left", anchor="w").pack(anchor="w", padx=14)
 
         ctk.CTkLabel(mid, text="Gönderim türü", font=font(12, True), text_color=TEXT).pack(
             anchor="w", padx=14, pady=(12, 4))

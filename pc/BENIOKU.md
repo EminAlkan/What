@@ -10,31 +10,45 @@ Mesajlar telefonunuzdaki WhatsApp numarasından gider. Telefon, WhatsApp Web'e b
      Program imzasız olduğu için bu uyarı çıkar.
 2. Bilgisayarda **Google Chrome** ya da **Microsoft Edge** olmalı. Edge her Windows'ta zaten var.
    İlk açılışta tarayıcı sürücüsü otomatik indirilir. Bunun için internet gerekir.
-3. **WhatsApp Web'i aç (QR)** düğmesine basın. Açılan pencerede QR kodu telefonla okutun:
-   **WhatsApp > Ayarlar > Bağlı cihazlar > Cihaz bağla**.
+3. Sağ üstteki **"● WhatsApp bağlı değil"** düğmesine basın (ya da doğrudan **WhatsApp ile Gönder**'e basın).
+   Açılan pencerede QR kodu telefonla okutun: **WhatsApp > Ayarlar > Bağlı cihazlar > Cihaz bağla**.
    Bunu bir kez yapmanız yeterli, oturum hatırlanır.
 
-## Kullanım
+## Excel düzeni
 
-1. **Excel:** Listenizi seçin. Ayrıntılar için `Kisi_Listesi_Sablonu.xlsx` şablonuna bakın.
-2. **Belge Yolu** sütununa tam yol (`C:\Belgeler\ahmet.pdf`) ya da sadece dosya adı (`ahmet.pdf`) yazabilirsiniz.
-   Sadece dosya adı yazarsanız dosya şu yerlerde aranır (alt klasörler dahil):
-   - Excel dosyasının bulunduğu klasör
-   - Seçtiğiniz "Belge klasörü"
-3. **Ortak mesaj** kutusuna yazın. İsterseniz bir **ortak belge/resim** de seçin.
-   "Özel Mesaj" ya da "Özel Belge" işaretli olmayan herkese bunlar gider.
-4. **▶ Başlat**'a basın.
+Liste ilk sayfada olmalı ve ilk satırda başlıklar bulunmalı. Sütunların sırası önemli değil.
 
 | Sütun | Ne yazılır |
 |---|---|
-| Ad | Kişinin adı |
-| Telefon | 05xx…, 5xx…, +90 5xx… veya 905xx… |
-| Özel Mesaj (E/H) | **E**: satırdaki "Mesaj" gider. Boş/H: ortak mesaj gider |
-| Mesaj | Kişiye özel metin |
-| Özel Belge (E/H) | **E**: "Belge Yolu"ndaki dosya gider. Boş/H: ortak belge gider |
-| Belge Yolu | Tam yol veya dosya adı |
+| Adı Soyadı | Kişinin adı |
+| Telefon / Numara | 05xx…, 5xx…, +90 5xx… veya 905xx… |
+| Kişiye Özel Mesaj | **Dolu** ise bu mesaj gider. **Boş** ise programdaki ortak mesaj gider. |
+| Kişiye Özel Resim/Belge | **Dolu** ise bu dosya gider. **Boş** ise programda seçilen ortak dosya gider. |
 
-E yerine **Evet**, **X**, **1** ya da Excel onay kutusu da kullanılabilir.
+Dosya sütununa tam yol (`C:\Users\...\resim.jpg`) ya da sadece dosya adı yazabilirsiniz.
+Sadece dosya adı yazarsanız dosya Excel'in klasöründe ve **Ayarlar > Dosya klasörü**'nde aranır.
+
+> Eski düzen de çalışır: "Özel Mesaj (E/H)" ve "Özel Belge (E/H)" işaret sütunları varsa program onlara bakar.
+
+## Ekran
+
+- **Sol: Kişiler.** ☐ kutusuyla kime gönderileceğini seçin. **Tümünü Seç** hepsini işaretler.
+  - "Mesaj" ve "Dosya" sütunları kişiye özel mi yoksa ortak mı gideceğini gösterir.
+  - "Durum" sütununda Gönderildi / Hata / Atlandı yazar.
+  - Geçersiz numaralar gri görünür ve seçilemez.
+  - Daha önce gönderilenler otomatik olarak seçilmez.
+- **Orta: Mesaj.**
+  - **Aşağıdaki Mesajı Gönder** işaretliyse, özel mesajı boş olan kişilere kutudaki ortak mesaj gider.
+  - **Gönderim türü:** "Sadece mesaj" ya da "Mesaj + dosya".
+  - **Mesajı dosyaya açıklama olarak ekle:** Mesaj ayrı gitmez, resmin ya da belgenin altına yazılır.
+  - **Ortak dosya seç:** Özel dosyası boş olan kişilere bu dosya gider.
+- **Sağ: Önizleme.** Listede bir kişiye tıklayınca, o kişiye tam olarak ne gideceğini gösterir (resim ve mesaj).
+  Dosya bulunamazsa burada uyarı çıkar.
+- **Alt:**
+  - **WhatsApp ile Gönder** gönderimi başlatır, **İşlem Durdur** durdurur.
+  - **Rapor** sonuç dosyasını Excel'de açar.
+  - **Günlük** ayrıntılı kayıtları gösterir.
+- **⚙ Ayarlar:** Bekleme süreleri, mola, günlük limit, gönderim saatleri, dosya klasörü ve "gönderildi" kayıtlarını sıfırlama.
 
 **Mesajda kullanılabilecek kısaltmalar:**
 
@@ -49,10 +63,10 @@ Hem mesaj hem belge varsa önce mesaj, 2–4 saniye sonra belge gönderilir.
 
 - Açılan tarayıcı penceresine dokunmayın. Bilgisayarı uyku moduna almayın.
   Program simge durumunda kalabilir, başka işlerinizi yapabilirsiniz.
-- Gönderilen kişiler hatırlanır. Durdurup yeniden başlatırsanız ya da günlük limit dolarsa **kaldığı yerden** devam eder.
+- Gönderilen kişinin işareti kalkar. Durdurup tekrar **WhatsApp ile Gönder**'e basarsanız kalanlarla devam eder.
 - Art arda 3 hata olursa güvenlik için kendiliğinden durur.
-- Sonuçlar Excel'in yanına `<ListeAdı>_rapor.csv` olarak yazılır. **Raporu aç** düğmesi bu dosyayı açar.
-- **Yeni kampanya**, "gönderildi" kayıtlarını siler. Aynı listeye yeni bir mesaj atacaksanız önce buna basın.
+- Sonuçlar Excel'in yanına `<ListeAdı>_rapor.csv` olarak yazılır. **Rapor** düğmesi bu dosyayı açar.
+- Aynı listeye yeni bir kampanya göndermek için: **Ayarlar > Gönderildi kayıtlarını sıfırla**.
 
 ## Spam / ban riskini azaltmak için
 
@@ -83,6 +97,6 @@ Ayarlar ve tarayıcı oturumu `%APPDATA%\WaToplu` klasöründe tutulur.
 ## Kaynak koddan çalıştırma
 
 ```
-pip install selenium openpyxl
+pip install selenium openpyxl customtkinter pillow
 python wa_toplu.py
 ```
