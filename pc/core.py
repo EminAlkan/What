@@ -59,6 +59,8 @@ class Settings:
     country_code: str = "90"      # ülke kodu yazılmamış numaralara eklenir
     hide_browser: bool = True     # Web: tarayıcı gizli, arka planda çalışsın
     open_wait: float = 4.0        # Masaüstü: sohbetin açılması için beklenen süre (sn)
+    theme: str = "light"          # "light" / "dark" / "system"
+    recent: list = field(default_factory=list)   # son açılan Excel dosyaları
 
 
 # ----------------------------------------------------------------- metin yardımcıları
@@ -400,3 +402,162 @@ def append_report(excel_path: str, c: Contact, ok: bool, note: str):
 def resource_path(rel: str) -> str:
     base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(base, rel)
+
+
+# ----------------------------------------------------------------- süre tahmini
+
+def estimate_seconds(n: int, s: Settings) -> int:
+    """n kişilik gönderimin yaklaşık süresi (bekleme + gönderim + molalar)."""
+    if n <= 0:
+        return 0
+    per_send = 14 if s.method == "web" else 10
+    avg_wait = (s.min_delay + s.max_delay) / 2
+    total = n * per_send + max(0, n - 1) * avg_wait
+    if s.break_every > 0:
+        total += ((n - 1) // s.break_every) * (s.break_min + s.break_max) / 2 * 60
+    return int(total)
+
+
+def fmt_duration(sec: int) -> str:
+    sec = int(sec)
+    if sec < 60:
+        return f"{sec} sn"
+    m = sec // 60
+    h, m = divmod(m, 60)
+    if h:
+        return f"{h} sa {m} dk" if m else f"{h} sa"
+    return f"{m} dk"
+
+
+# ----------------------------------------------------------------- kampanya geçmişi
+
+class CampaignStore:
+    """Her gönderim bir kampanya olarak kaydedilir: kime, ne zaman, sonuç."""
+
+    def __init__(self, root: Path | None = None):
+        self.file = (root or app_dir()) / "kampanyalar.json"
+        try:
+            self.items: list[dict] = json.loads(self.file.read_text(encoding="utf-8"))
+        except Exception:
+            self.items = []
+
+    def save(self):
+        tmp = self.file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.items, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(self.file)
+
+    def start(self, list_name: str, s: Settings, contacts: list[Contact]) -> str:
+        cid = datetime.now().strftime("%Y%m%d%H%M%S%f")
+        self.items.insert(0, {
+            "id": cid,
+            "started": datetime.now().isoformat(timespec="seconds"),
+            "finished": "",
+            "list_name": list_name,
+            "excel_path": s.excel_path,
+            "message": s.common_message,
+            "file": s.common_file if s.mode == "file" else "",
+            "method": s.method,
+            "total": len(contacts),
+            "ok": 0, "error": 0, "skip": 0,
+            "stopped": False,
+            "results": [dict(asdict(c), status="wait", note="", time="") for c in contacts],
+        })
+        self.save()
+        return cid
+
+    def get(self, cid: str) -> dict | None:
+        return next((x for x in self.items if x["id"] == cid), None)
+
+    def record(self, cid: str, row: int, status: str, note: str):
+        camp = self.get(cid)
+        if not camp:
+            return
+        for r in camp["results"]:
+            if r["row"] == row:
+                old = r["status"]
+                if old in ("ok", "error", "skip"):
+                    camp[old] = max(0, camp[old] - 1)
+                r["status"], r["note"] = status, note
+                r["time"] = datetime.now().strftime("%H:%M:%S")
+                if status in ("ok", "error", "skip"):
+                    camp[status] += 1
+                break
+        if status in ("ok", "error", "skip"):
+            self.save()
+
+    def finish(self, cid: str, stopped: bool):
+        camp = self.get(cid)
+        if camp:
+            camp["finished"] = datetime.now().isoformat(timespec="seconds")
+            camp["stopped"] = stopped
+            self.save()
+
+    def delete(self, cid: str):
+        self.items = [x for x in self.items if x["id"] != cid]
+        self.save()
+
+    def contacts_with(self, cid: str, statuses: set[str]) -> list[Contact]:
+        """Kampanyadaki belirli durumdaki kişileri (ör. hatalılar) yeniden gönderim için verir."""
+        camp = self.get(cid)
+        if not camp:
+            return []
+        fields = {f for f in Contact.__dataclass_fields__}
+        return [Contact(**{k: v for k, v in r.items() if k in fields})
+                for r in camp["results"] if r["status"] in statuses]
+
+    def stats(self) -> dict:
+        today = date.today()
+        week_start = today.toordinal() - today.weekday()
+        out = {"today": 0, "week": 0, "total": 0, "error": 0, "campaigns": len(self.items)}
+        for camp in self.items:
+            try:
+                d = datetime.fromisoformat(camp["started"]).date()
+            except Exception:
+                continue
+            out["total"] += camp.get("ok", 0)
+            out["error"] += camp.get("error", 0)
+            if d == today:
+                out["today"] += camp.get("ok", 0)
+            if d.toordinal() >= week_start:
+                out["week"] += camp.get("ok", 0)
+        tried = out["total"] + out["error"]
+        out["rate"] = round(100 * out["total"] / tried) if tried else 0
+        return out
+
+
+# ----------------------------------------------------------------- mesaj şablonları
+
+class TemplateStore:
+    def __init__(self, root: Path | None = None):
+        self.file = (root or app_dir()) / "sablonlar.json"
+        try:
+            self.items: list[dict] = json.loads(self.file.read_text(encoding="utf-8"))
+        except Exception:
+            self.items = [
+                {"id": "1", "name": "Kampanya duyurusu",
+                 "text": "{Merhaba|Selam} {ilkad}, yeni kampanyamız başladı! Detaylar için bize yazabilirsiniz.",
+                 "file": ""},
+                {"id": "2", "name": "Randevu hatırlatma",
+                 "text": "Sayın {ad}, yarınki randevunuzu hatırlatmak isteriz. Görüşmek üzere.", "file": ""},
+                {"id": "3", "name": "Teşekkür",
+                 "text": "{Merhaba|Selam} {ilkad}, bizi tercih ettiğiniz için teşekkür ederiz.", "file": ""},
+            ]
+
+    def save(self):
+        self.file.write_text(json.dumps(self.items, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    def upsert(self, name: str, text: str, file: str = "", tid: str | None = None) -> str:
+        if tid:
+            for t in self.items:
+                if t["id"] == tid:
+                    t.update(name=name, text=text, file=file)
+                    self.save()
+                    return tid
+        tid = datetime.now().strftime("%Y%m%d%H%M%S%f")
+        self.items.insert(0, {"id": tid, "name": name, "text": text, "file": file})
+        self.save()
+        return tid
+
+    def delete(self, tid: str):
+        self.items = [t for t in self.items if t["id"] != tid]
+        self.save()

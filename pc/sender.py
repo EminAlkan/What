@@ -438,18 +438,36 @@ class UI:
     def summary(self, stats: dict): pass                        # bitiş özeti
 
 
-def sleep_countdown(sec: int, label: str, stop, ui: UI):
-    for left in range(sec, 0, -1):
+def wait_if_paused(pause, stop, ui: UI):
+    """'Duraklat'a basıldıysa 'Devam'a basılana kadar bekler."""
+    if pause is None or not pause.is_set():
+        return
+    ui.log("⏸ Duraklatıldı.")
+    ui.hint("Duraklatıldı: devam etmek için 'Devam' düğmesine basın", "warn")
+    while pause.is_set():
+        ui.countdown("Duraklatıldı")
+        if stop.wait(0.5):
+            raise StopRequested()
+    ui.log("▶ Devam ediliyor.")
+    ui.hint("", "info")
+    ui.countdown("")
+
+
+def sleep_countdown(sec: int, label: str, stop, ui: UI, pause=None):
+    left = sec
+    while left > 0:
+        wait_if_paused(pause, stop, ui)
         h, rem = divmod(left, 3600)
         m, s = divmod(rem, 60)
         ui.countdown(f"{label}: " + (f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"))
         if stop.wait(1):
             ui.countdown("")
             raise StopRequested()
+        left -= 1
     ui.countdown("")
 
 
-def run_campaign(s: Settings, contacts: list[Contact], store: Store, wa, stop, ui: UI):
+def run_campaign(s: Settings, contacts: list[Contact], store: Store, wa, stop, ui: UI, pause=None):
     """Verilen (işaretli) kişilere sırayla gönderir."""
     total = len(contacts)
     ui.log(f"▶ Başladı: {total} kişi  •  {wa.name}")
@@ -477,10 +495,11 @@ def run_campaign(s: Settings, contacts: list[Contact], store: Store, wa, stop, u
         for c in contacts:
             ui.status(c, "wait", "Sırada")
         for i, c in enumerate(contacts):
+            wait_if_paused(pause, stop, ui)
             wait = seconds_until_allowed(s)
             if wait:
                 ui.log(f"🌙 Gönderim saati dışında. {s.hour_start}'e kadar bekleniyor.")
-                sleep_countdown(wait, "Gönderim saati bekleniyor", stop, ui)
+                sleep_countdown(wait, "Gönderim saati bekleniyor", stop, ui, pause)
             if store.today_count() >= s.daily_limit:
                 ui.log(f"⛔ Günlük limit ({s.daily_limit}) doldu. Yarın kalanlar seçili olarak devam edebilirsiniz.")
                 break
@@ -521,10 +540,10 @@ def run_campaign(s: Settings, contacts: list[Contact], store: Store, wa, stop, u
             if s.break_every > 0 and attempts % s.break_every == 0:
                 sec = random.randint(min(s.break_min, s.break_max) * 60, max(s.break_min, s.break_max) * 60)
                 ui.log(f"☕ Mola: {sec // 60} dk")
-                sleep_countdown(sec, "Mola", stop, ui)
+                sleep_countdown(sec, "Mola", stop, ui, pause)
             else:
                 sec = random.randint(min(s.min_delay, s.max_delay), max(s.min_delay, s.max_delay))
-                sleep_countdown(sec, "Sonraki mesaj", stop, ui)
+                sleep_countdown(sec, "Sonraki mesaj", stop, ui, pause)
         ui.log(f"■ Bitti. Bugün gönderilen: {store.today_count()}")
     except StopRequested:
         stats["stopped"] = True

@@ -23,13 +23,13 @@ jobs:
           python-version: "3.12"
 
       - name: Paketleri kur
-        run: pip install selenium openpyxl customtkinter pillow pyinstaller
+        run: pip install selenium openpyxl customtkinter pillow tkinterdnd2 pyinstaller
 
       - name: EXE derle
         working-directory: pc
         run: >
           pyinstaller --noconfirm --onefile --windowed --name WaToplu
-          --collect-all selenium --collect-all customtkinter --hidden-import openpyxl
+          --collect-all selenium --collect-all customtkinter --collect-all tkinterdnd2 --hidden-import openpyxl
           --icon app.ico --add-data "app.ico;."
           wa_toplu.py
 
