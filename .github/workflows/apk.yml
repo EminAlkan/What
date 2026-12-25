@@ -115,6 +115,15 @@ jobs:
             adb shell input keyevent KEYCODE_HOME
             sleep 4
             adb exec-out screencap -p > shots/9_panel.png
+            adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --es channel sms
+            sleep 8
+            adb exec-out screencap -p > shots/10_sms.png
+            adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --es channel email --ez scroll true
+            sleep 8
+            adb exec-out screencap -p > shots/11_eposta.png
+            adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --es channel email --ez settings true
+            sleep 10
+            adb exec-out screencap -p > shots/12_eposta_ayar.png
             adb logcat -d -b crash > shots/crash.txt || true
             ls -la shots
 

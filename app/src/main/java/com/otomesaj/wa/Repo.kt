@@ -22,6 +22,7 @@ data class Campaign(
     val business: Boolean,
     var stopped: Boolean,
     val results: MutableList<CampaignResult>,
+    val channel: String = "whatsapp",
 ) {
     val total get() = results.size
     val ok get() = results.count { it.status == "ok" }
@@ -53,10 +54,11 @@ object CampaignRepo {
     fun get(id: String): Campaign? = items.firstOrNull { it.id == id }
 
     @Synchronized
-    fun start(listName: String, message: String, fileName: String, business: Boolean, contacts: List<Contact>): String {
+    fun start(listName: String, message: String, fileName: String, business: Boolean, contacts: List<Contact>,
+              channel: String = "whatsapp"): String {
         val id = System.currentTimeMillis().toString()
         items.add(0, Campaign(id, System.currentTimeMillis(), 0, listName, message, fileName, business, false,
-            contacts.map { CampaignResult(it, "wait", "", "") }.toMutableList()))
+            contacts.map { CampaignResult(it, "wait", "", "") }.toMutableList(), channel))
         save()
         return id
     }
@@ -119,13 +121,14 @@ object CampaignRepo {
     private fun toJson(c: Campaign) = JSONObject().apply {
         put("id", c.id); put("started", c.started); put("finished", c.finished)
         put("listName", c.listName); put("message", c.message); put("fileName", c.fileName)
-        put("business", c.business); put("stopped", c.stopped)
+        put("business", c.business); put("stopped", c.stopped); put("channel", c.channel)
         put("results", JSONArray().apply {
             for (r in c.results) put(JSONObject().apply {
                 val k = r.contact
                 put("row", k.row); put("name", k.name); put("phone", k.phone); put("rawPhone", k.rawPhone)
                 put("valid", k.valid); put("pm", k.personalMsg); put("message", k.message)
                 put("pf", k.personalFile); put("fileName", k.fileName)
+                put("email", k.email); put("subject", k.subject)
                 put("status", r.status); put("note", r.note); put("time", r.time)
             })
         })
@@ -140,13 +143,14 @@ object CampaignRepo {
                 CampaignResult(
                     Contact(r.optInt("row"), r.optString("name"), r.optString("phone"), r.optString("rawPhone"),
                         r.optBoolean("valid", true), r.optBoolean("pm"), r.optString("message"),
-                        r.optBoolean("pf"), r.optString("fileName")),
+                        r.optBoolean("pf"), r.optString("fileName"), r.optString("email"), r.optString("subject")),
                     r.optString("status"), r.optString("note"), r.optString("time")
                 )
             )
         }
         return Campaign(o.optString("id"), o.optLong("started"), o.optLong("finished"), o.optString("listName"),
-            o.optString("message"), o.optString("fileName"), o.optBoolean("business"), o.optBoolean("stopped"), res)
+            o.optString("message"), o.optString("fileName"), o.optBoolean("business"), o.optBoolean("stopped"), res,
+            o.optString("channel", "whatsapp"))
     }
 }
 
@@ -202,6 +206,10 @@ object TemplateRepo {
 /** n kişilik gönderimin yaklaşık süresi (saniye). */
 fun estimateSeconds(n: Int, s: SendSettings): Int {
     if (n <= 0) return 0
+    when (s.channel) {
+        "email" -> return n * 6
+        "sms" -> return n * 3 + (n - 1).coerceAtLeast(0) * (SMS_MIN_SEC + SMS_MAX_SEC) / 2
+    }
     val avgWait = (s.minDelaySec + s.maxDelaySec) / 2.0
     var total = n * 14.0 + (n - 1).coerceAtLeast(0) * avgWait
     if (s.breakEvery > 0) total += ((n - 1) / s.breakEvery) * (s.breakMinMin + s.breakMaxMin) / 2.0 * 60
@@ -215,3 +223,9 @@ fun fmtDuration(sec: Int): String {
     val mm = m % 60
     return if (h > 0) (if (mm > 0) "$h sa $mm dk" else "$h sa") else "$m dk"
 }
+
+/** SMS ve e-posta için mesajlar arası bekleme (saniye). */
+const val SMS_MIN_SEC = 8
+const val SMS_MAX_SEC = 25
+const val MAIL_MIN_SEC = 2
+const val MAIL_MAX_SEC = 6

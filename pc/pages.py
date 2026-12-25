@@ -462,9 +462,9 @@ class SendPage(ctk.CTkFrame):
         self.ch_sel.set(f"{len(app.checked)} / {len(cs)} seçili")
         self.ch_pm.set(f"{sum(c.personal_msg for c in cs)} özel mesaj")
         self.ch_pf.set(f"{sum(c.personal_file for c in cs)} özel dosya")
-        ch = app.s.channel
-        bad = sum(not ok_for(c, ch) for c in cs)
-        sent = sum(1 for c in cs if ok_for(c, ch) and app.store.is_sent(sent_key(c, ch)))
+        chan = app.s.channel
+        bad = sum(not ok_for(c, chan) for c in cs)
+        sent = sum(1 for c in cs if ok_for(c, chan) and app.store.is_sent(sent_key(c, chan)))
         pm = sum(c.personal_msg for c in cs)
         pf = sum(c.personal_file for c in cs)
         for ch in (self.ch_pm, self.ch_pf, self.ch_bad, self.ch_sent):
@@ -474,10 +474,10 @@ class SendPage(ctk.CTkFrame):
                 ch.pack(side="left", padx=(0, 6))
             else:
                 ch.pack_forget()
-        self.ch_bad.set(f"{bad} e-postasız" if ch == "email" else f"{bad} geçersiz")
+        self.ch_bad.set(f"{bad} e-postasız" if chan == "email" else f"{bad} geçersiz")
         self.ch_sent.set(f"{sent} gönderilmiş")
         self.b_table.configure(text=("▴  Tabloyu gizle" if self.table_open else f"▾  Kişileri gör ve seç ({len(cs)})"))
-        valid = sum(ok_for(c, ch) for c in cs)
+        valid = sum(ok_for(c, app.s.channel) for c in cs)
         self.v_all.set(valid > 0 and len(app.checked) == valid)
 
     def toggle_table(self):
@@ -1348,8 +1348,8 @@ class SettingsPage(ctk.CTkFrame):
                  "gerekir: Google Hesabı > Güvenlik > 2 Adımlı Doğrulama > Uygulama şifreleri.")
         pr2 = ctk.CTkFrame(g, fg_color="transparent")
         pr2.grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 8))
-        from mailer import PRESETS
-        for name, (host, port, sec) in PRESETS.items():
+        from mailer import PRESETS as MAIL_PRESETS
+        for name, (host, port, sec) in MAIL_PRESETS.items():
             pill_button(pr2, name, lambda h=host, p=port, sc=sec: self.smtp_preset(h, p, sc), "accent").pack(
                 side="left", padx=(0, 6))
 

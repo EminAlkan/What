@@ -19,6 +19,7 @@ class ContactAdapter(
     var statuses: Map<Int, RowStatus> = emptyMap()
     var sentBefore: Set<String> = emptySet()
     var locked = false   // gönderim sürerken seçim değiştirilemez
+    var channel = SendChannel.WHATSAPP
 
     class VH(v: View) : RecyclerView.ViewHolder(v) {
         val cb: MaterialCheckBox = v.findViewById(R.id.cb)
@@ -39,9 +40,11 @@ class ContactAdapter(
         val c = items[position]
         val ctx = h.itemView.context
         h.name.text = c.name.ifBlank { "(isimsiz)" }
-        h.phone.text = if (c.valid) "+${c.phone}" else c.rawPhone
+        val usable = channel.ok(c)
+        h.phone.text = if (channel == SendChannel.EMAIL) c.email.ifBlank { "e-posta yok" }
+        else if (c.valid) "+${c.phone}" else c.rawPhone.ifBlank { "numara yok" }
         h.cb.isChecked = c.row in checked
-        h.cb.isEnabled = c.valid && !locked
+        h.cb.isEnabled = usable && !locked
 
         h.chipMsg.text = if (c.personalMsg) "Özel mesaj" else "Ortak mesaj"
         h.chipMsg.setBackgroundResource(if (c.personalMsg) R.drawable.bg_chip else R.drawable.bg_chip_gray)
@@ -52,7 +55,7 @@ class ContactAdapter(
 
         val st = statuses[c.row]
         val (text, color) = when {
-            !c.valid -> "Geçersiz numara" to R.color.muted
+            !usable -> (if (channel == SendChannel.EMAIL) "E-posta yok" else "Geçersiz numara") to R.color.muted
             st != null -> st.text to when (st.kind) {
                 RowKind.OK -> R.color.ok_green
                 RowKind.ERROR -> R.color.red
@@ -60,15 +63,15 @@ class ContactAdapter(
                 RowKind.SENDING -> R.color.blue
                 RowKind.WAIT -> R.color.muted
             }
-            c.phone in sentBefore -> "Daha önce gönderildi" to R.color.muted
+            channel.sentKey(c) in sentBefore -> "Daha önce gönderildi" to R.color.muted
             else -> "" to R.color.muted
         }
         h.status.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
         h.status.text = text
         h.status.setTextColor(ContextCompat.getColor(ctx, color))
-        h.itemView.alpha = if (c.valid) 1f else 0.5f
+        h.itemView.alpha = if (usable) 1f else 0.5f
 
-        h.itemView.setOnClickListener { if (c.valid && !locked) onToggle(c) }
+        h.itemView.setOnClickListener { if (usable && !locked) onToggle(c) }
         h.eye.setOnClickListener { onPreview(c) }
     }
 }

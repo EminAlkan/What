@@ -17,7 +17,9 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textfield.TextInputEditText
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class SettingsActivity : AppCompatActivity() {
 
@@ -73,6 +75,7 @@ class SettingsActivity : AppCompatActivity() {
         swBusiness.isChecked = s.business
         showFolder()
 
+        setupMail()
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
         findViewById<MaterialButton>(R.id.btnService).setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -128,6 +131,76 @@ class SettingsActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         save()
+        saveMail()
+    }
+
+    // ------------------------------------------------------------------ e-posta hesabı
+
+    private fun mailField(id: Int) = findViewById<TextInputEditText>(id)
+
+    private fun setupMail() {
+        val c = store.smtp
+        mailField(R.id.etMailUser).setText(c.user)
+        mailField(R.id.etMailPass).setText(c.pass)
+        mailField(R.id.etMailName).setText(c.name)
+        mailField(R.id.etSmtpHost).setText(c.host)
+        mailField(R.id.etSmtpPort).setText(c.port.toString())
+        val sec = findViewById<com.google.android.material.button.MaterialButtonToggleGroup>(R.id.toggleSec)
+        sec.check(if (c.security == "starttls") R.id.secTls else R.id.secSsl)
+        val row = findViewById<android.widget.LinearLayout>(R.id.presetRow)
+        for ((name, p) in SmtpConfig.PRESETS) {
+            val b = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
+            b.text = name
+            b.textSize = 12f
+            val lp = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT)
+            lp.marginEnd = (6 * resources.displayMetrics.density).toInt()
+            b.layoutParams = lp
+            b.setOnClickListener { applyPreset(p) }
+            row.addView(b)
+        }
+        mailField(R.id.etMailUser).setOnFocusChangeListener { _, has ->
+            if (!has && mailField(R.id.etSmtpHost).text.isNullOrBlank()) {
+                SmtpConfig.guess(mailField(R.id.etMailUser).text.toString().trim())?.let { applyPreset(it) }
+            }
+        }
+        val tv = findViewById<TextView>(R.id.tvMailTest)
+        findViewById<MaterialButton>(R.id.btnMailTest).setOnClickListener {
+            saveMail()
+            val cfg = store.smtp
+            if (!cfg.ready) {
+                tv.text = "E-posta, şifre ve sunucu gerekli"
+                tv.setTextColor(ContextCompat.getColor(this, R.color.orange))
+                return@setOnClickListener
+            }
+            tv.text = "Bağlanılıyor…"
+            tv.setTextColor(ContextCompat.getColor(this, R.color.muted))
+            lifecycleScope.launch {
+                val m = Mailer(this@SettingsActivity, cfg)
+                val err = withContext(Dispatchers.IO) { m.connect().also { m.close() } }
+                tv.text = if (err == null) "✓ Bağlantı başarılı" else "✕ $err"
+                tv.setTextColor(ContextCompat.getColor(this@SettingsActivity, if (err == null) R.color.ok_green else R.color.red))
+            }
+        }
+    }
+
+    private fun applyPreset(p: Triple<String, Int, String>) {
+        mailField(R.id.etSmtpHost).setText(p.first)
+        mailField(R.id.etSmtpPort).setText(p.second.toString())
+        findViewById<com.google.android.material.button.MaterialButtonToggleGroup>(R.id.toggleSec)
+            .check(if (p.third == "starttls") R.id.secTls else R.id.secSsl)
+    }
+
+    private fun saveMail() {
+        val sec = findViewById<com.google.android.material.button.MaterialButtonToggleGroup>(R.id.toggleSec)
+        store.smtp = SmtpConfig(
+            host = mailField(R.id.etSmtpHost).text?.toString()?.trim().orEmpty(),
+            port = mailField(R.id.etSmtpPort).text?.toString()?.trim()?.toIntOrNull() ?: 465,
+            security = if (sec.checkedButtonId == R.id.secTls) "starttls" else "ssl",
+            user = mailField(R.id.etMailUser).text?.toString()?.trim().orEmpty(),
+            pass = mailField(R.id.etMailPass).text?.toString()?.replace(" ", "").orEmpty(),
+            name = mailField(R.id.etMailName).text?.toString()?.trim().orEmpty(),
+        )
     }
 
     private fun preset(a: Int, b: Int, every: Int) {

@@ -47,6 +47,7 @@ jobs:
           $p = Start-Process -FilePath pc\dist\WaToplu.exe -ArgumentList '--screenshot', "$PWD\shots", "$PWD\Kisi_Listesi_Sablonu.xlsx" -PassThru
           if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Host "zaman asimi" }
           Get-ChildItem shots
+          if (Test-Path shots\hata.txt) { Get-Content shots\hata.txt; exit 1 }
 
       - name: Ekran görüntülerini ayrı dala koy
         if: always()

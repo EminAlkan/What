@@ -1,6 +1,9 @@
 package com.otomesaj.wa
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -101,6 +104,27 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var afterPermission: (() -> Unit)? = null
+    private val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        val smsDenied = res[Manifest.permission.SEND_SMS] == false
+        if (smsDenied) {
+            afterPermission = null
+            MaterialAlertDialogBuilder(this)
+                .setTitle("SMS izni gerekli")
+                .setMessage("Telefonunuzun hattından SMS gönderebilmek için izin vermelisiniz.\n\n" +
+                    "Ayarlar > Uygulamalar > WA Toplu Gönderim > İzinler > SMS")
+                .setPositiveButton("Uygulama ayarları") { _, _ ->
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                }
+                .setNegativeButton("Vazgeç", null).show()
+        } else {
+            afterPermission?.invoke()
+            afterPermission = null
+        }
+    }
+
+    private fun channel() = SendChannel.of(store.settings.channel)
+
     private val pickCommonFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             keepPermission(uri)
@@ -153,6 +177,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         refreshFolderIndex()
         refreshSpeed()
+        applyChannelUi()
         refreshAll()
         val reset = store.consumeResetFlag()
         val sheet = store.sheetUri
@@ -191,6 +216,33 @@ class MainActivity : AppCompatActivity() {
         f<MaterialButton>(R.id.btnContacts).setOnClickListener { openContactsSheet() }
 
         val s = store.settings
+        val tg = f<MaterialButtonToggleGroup>(R.id.toggleChannel)
+        tg.check(when (SendChannel.of(s.channel)) {
+            SendChannel.SMS -> R.id.chSms
+            SendChannel.EMAIL -> R.id.chMail
+            else -> R.id.chWa
+        })
+        tg.addOnButtonCheckedListener { _, id, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            val key = when (id) { R.id.chSms -> "sms"; R.id.chMail -> "email"; else -> "whatsapp" }
+            if (key == store.settings.channel) return@addOnButtonCheckedListener
+            store.settings = store.settings.copy(channel = key)
+            applyChannelUi()
+            recheck(false)
+            renderListCard()
+            refreshAll()
+        }
+        val etSub = f<TextInputEditText>(R.id.etSubject)
+        etSub.setText(s.emailSubject)
+        etSub.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(e: Editable?) {
+                store.settings = store.settings.copy(emailSubject = e?.toString().orEmpty())
+                refreshPreview()
+            }
+        })
+        applyChannelUi()
         val et = f<TextInputEditText>(R.id.etMessage)
         et.setText(store.commonMessage)
         et.addTextChangedListener(object : TextWatcher {
@@ -283,8 +335,12 @@ class MainActivity : AppCompatActivity() {
         refreshSpeed()
 
         // canlı gönderim kartı
-        f<MaterialButton>(R.id.btnPause).setOnClickListener { WaAccessibilityService.instance?.togglePause() }
-        f<MaterialButton>(R.id.btnStop).setOnClickListener { WaAccessibilityService.instance?.stopJob() }
+        f<MaterialButton>(R.id.btnPause).setOnClickListener {
+            if (BulkService.instance != null) BulkService.togglePause() else WaAccessibilityService.instance?.togglePause()
+        }
+        f<MaterialButton>(R.id.btnStop).setOnClickListener {
+            if (BulkService.instance != null) BulkService.stop() else WaAccessibilityService.instance?.stopJob()
+        }
         f<MaterialButton>(R.id.btnRetry).setOnClickListener { retry(SendState.campaignId, setOf("error")) }
         f<MaterialButton>(R.id.btnCloseLive).setOnClickListener {
             liveClosed = true
@@ -295,6 +351,33 @@ class MainActivity : AppCompatActivity() {
         f<MaterialButton>(R.id.btnStart).setOnClickListener { start() }
         showCommonFile()
         renderTemplateChips()
+    }
+
+    private fun applyChannelUi() {
+        val ch = channel()
+        f<View>(R.id.tilSubject).visibility = if (ch == SendChannel.EMAIL) View.VISIBLE else View.GONE
+        f<View>(R.id.cardFiles).visibility = if (ch == SendChannel.SMS) View.GONE else View.VISIBLE
+        (f<View>(R.id.toggleSpeed).parent as? View)?.visibility =
+            if (ch == SendChannel.WHATSAPP) View.VISIBLE else View.GONE
+        f<View>(R.id.bannerPermission).visibility =
+            if (ch == SendChannel.WHATSAPP && !SendState.serviceOn.value && !demo) View.VISIBLE else View.GONE
+        val info = f<TextView>(R.id.tvChannelInfo)
+        info.text = when (ch) {
+            SendChannel.WHATSAPP -> "WhatsApp uygulamasıyla gönderir. Her mesajda ekran birkaç saniye WhatsApp'a geçer " +
+                "(Android kuralı); arada telefonu kullanabilirsiniz."
+            SendChannel.SMS -> "Telefonunuzun hattından, ekranı hiç açmadan tamamen arka planda gönderir. " +
+                "Dosya gönderilmez. Operatör SMS ücreti / paketi geçerlidir."
+            SendChannel.EMAIL -> "Tamamen arka planda gönderir; dosyalar e-postaya ek olarak gider." +
+                if (!store.smtp.ready) "\n⚠ Önce Ayarlar > E-posta bölümünde gönderen hesabı girin." else
+                    "\nGönderen: ${store.smtp.user}"
+        }
+        info.setTextColor(color(if (ch == SendChannel.EMAIL && !store.smtp.ready) R.color.orange else R.color.muted))
+    }
+
+    private fun recheck(checkAll: Boolean) {
+        val ch = channel()
+        checked.clear()
+        contacts.filter { ch.ok(it) && (checkAll || !store.isSent(ch.sentKey(it))) }.forEach { checked.add(it.row) }
     }
 
     private fun openSheetPicker() {
@@ -343,8 +426,7 @@ class MainActivity : AppCompatActivity() {
     private fun setContacts(list: List<Contact>, name: String, checkAll: Boolean = false) {
         contacts = list
         listName = name
-        checked.clear()
-        contacts.filter { it.valid && (checkAll || !store.isSent(it.phone)) }.forEach { checked.add(it.row) }
+        recheck(checkAll)
         previewIndex = 0
         renderListCard()
         refreshAll()
@@ -360,12 +442,13 @@ class MainActivity : AppCompatActivity() {
         f<TextView>(R.id.tvSheetSub).text = "${contacts.size} kişi"
         val pm = contacts.count { it.personalMsg }
         val pf = contacts.count { it.personalFile }
-        val bad = contacts.count { !it.valid }
-        val sent = contacts.count { it.valid && store.isSent(it.phone) }
+        val ch = channel()
+        val bad = contacts.count { !ch.ok(it) }
+        val sent = contacts.count { ch.ok(it) && store.isSent(ch.sentKey(it)) }
         f<TextView>(R.id.chipSel).text = "${checked.size} / ${contacts.size} seçili"
         setChip(R.id.chipPm, pm, "$pm özel mesaj")
         setChip(R.id.chipPf, pf, "$pf özel dosya")
-        setChip(R.id.chipBad, bad, "$bad geçersiz")
+        setChip(R.id.chipBad, bad, if (ch == SendChannel.EMAIL) "$bad e-postasız" else "$bad geçersiz")
         setChip(R.id.chipSent, sent, "$sent gönderilmiş")
         f<MaterialButton>(R.id.btnContacts).text = "Kişileri gör ve seç (${contacts.size})"
     }
@@ -390,7 +473,7 @@ class MainActivity : AppCompatActivity() {
             if (!checked.remove(c.row)) checked.add(c.row)
             sheetAdapter?.let { a -> a.checked = checked.toSet(); a.notifyDataSetChanged() }
             count.text = "${checked.size} / ${contacts.size} seçili"
-            all.isChecked = checked.isNotEmpty() && checked.size == contacts.count { it.valid }
+            all.isChecked = checked.isNotEmpty() && checked.size == contacts.count { channel().ok(it) }
         }, onPreview = { c ->
             previewIndex = contacts.indexOf(c).coerceAtLeast(0)
             d.dismiss()
@@ -401,16 +484,17 @@ class MainActivity : AppCompatActivity() {
         adapter.items = contacts
         adapter.checked = checked.toSet()
         adapter.statuses = SendState.statuses.value
-        adapter.sentBefore = contacts.filter { store.isSent(it.phone) }.map { it.phone }.toSet()
+        adapter.channel = channel()
+        adapter.sentBefore = contacts.map { channel().sentKey(it) }.filter { store.isSent(it) }.toSet()
         adapter.locked = SendState.running.value
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = adapter
         sheetAdapter = adapter
         count.text = "${checked.size} / ${contacts.size} seçili"
-        all.isChecked = checked.isNotEmpty() && checked.size == contacts.count { it.valid }
+        all.isChecked = checked.isNotEmpty() && checked.size == contacts.count { channel().ok(it) }
         all.setOnClickListener {
             checked.clear()
-            if (all.isChecked) contacts.filter { it.valid }.forEach { checked.add(it.row) }
+            if (all.isChecked) contacts.filter { channel().ok(it) }.forEach { checked.add(it.row) }
             adapter.checked = checked.toSet()
             adapter.notifyDataSetChanged()
             count.text = "${checked.size} / ${contacts.size} seçili"
@@ -421,7 +505,7 @@ class MainActivity : AppCompatActivity() {
             override fun afterTextChanged(e: Editable?) {
                 val q = e?.toString()?.trim()?.lowercase().orEmpty()
                 adapter.items = if (q.isEmpty()) contacts else contacts.filter {
-                    it.name.lowercase().contains(q) || it.phone.contains(q)
+                    it.name.lowercase().contains(q) || it.phone.contains(q) || it.email.lowercase().contains(q)
                 }
                 adapter.notifyDataSetChanged()
             }
@@ -542,9 +626,9 @@ class MainActivity : AppCompatActivity() {
         }
         f<TextView>(R.id.tvAvatar).text = c.name.trim().take(1).ifEmpty { "?" }.uppercase()
         f<TextView>(R.id.tvTo).text = c.name.ifBlank { "-" }
-        f<TextView>(R.id.tvTo2).text = (if (c.valid) "+${c.phone}" else "${c.rawPhone} (geçersiz)") +
-            "   •   ${previewIndex + 1} / ${contacts.size}"
         val s = store.settings
+        val ch = SendChannel.of(s.channel)
+        f<TextView>(R.id.tvTo2).text = ch.address(c) + "   •   ${previewIndex + 1} / ${contacts.size}"
         val plan = Planner.planFor(c, s, msg, store.commonFileUri, commonName(), folderIndex,
             store.folderUri != null || demo)
         val label = plan.fileLabel
@@ -577,7 +661,12 @@ class MainActivity : AppCompatActivity() {
         if (plan.note.isNotEmpty()) notes += "⚠ ${plan.note}"
         if (s.caption && s.withFile && label.isNotEmpty() && plan.text.isNotBlank())
             notes += "Mesaj, dosyanın altına açıklama olarak eklenecek."
-        if (c.valid && store.isSent(c.phone)) notes += "Bu kişiye daha önce gönderildi."
+        if (ch == SendChannel.EMAIL) notes.add(0, "Konu: " + Planner.subjectFor(c, s).ifBlank { "(konu yok)" })
+        if (ch == SendChannel.SMS && plan.text.isNotBlank()) {
+            val n = try { SmsSender(this).parts(plan.text) } catch (_: Exception) { 1 }
+            notes += "${plan.text.length} karakter  •  $n SMS" + if (n > 1) " (Türkçe harfler SMS'i kısaltır)" else ""
+        }
+        if (ch.ok(c) && store.isSent(ch.sentKey(c))) notes += "Bu kişiye daha önce gönderildi."
         f<TextView>(R.id.tvNote).text = notes.joinToString("\n")
     }
 
@@ -604,7 +693,11 @@ class MainActivity : AppCompatActivity() {
         summaryValues["file"]?.text =
             plans.count { it.note.isEmpty() && (it.files.isNotEmpty() || it.labels.isNotEmpty()) }.toString()
         summaryValues["eta"]?.text = if (okN > 0) "~ " + fmtDuration(estimateSeconds(okN, s)) else "—"
-        summaryValues["method"]?.text = if (s.business) "WhatsApp Business" else "WhatsApp"
+        summaryValues["method"]?.text = when (SendChannel.of(s.channel)) {
+            SendChannel.WHATSAPP -> if (s.business) "WhatsApp Business" else "WhatsApp"
+            SendChannel.SMS -> "SMS (arka planda)"
+            SendChannel.EMAIL -> "E-posta (arka planda)"
+        }
         val pr = f<TextView>(R.id.tvProblems)
         pr.visibility = if (problems > 0) View.VISIBLE else View.GONE
         pr.text = "⚠  $problems kişide sorun var, atlanacak (önizlemeden bakın)"
@@ -641,6 +734,10 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ başlat
 
     private fun start() {
+        if (channel() != SendChannel.WHATSAPP) {
+            startBackground()
+            return
+        }
         val service = WaAccessibilityService.instance
         if (service == null) {
             MaterialAlertDialogBuilder(this)
@@ -686,6 +783,71 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    /** SMS / e-posta: izinleri kontrol eder ve arka plan servisini başlatır. */
+    private fun startBackground() {
+        val ch = channel()
+        val chosenList = chosen()
+        if (chosenList.isEmpty()) {
+            toast("Gönderilecek kişi seçilmedi.")
+            return
+        }
+        if (ch == SendChannel.EMAIL && !store.smtp.ready) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("E-posta hesabı gerekli")
+                .setMessage("E-postaların gideceği hesabı (Gmail, Outlook…) Ayarlar > E-posta bölümünde girin.")
+                .setPositiveButton("Ayarlar") { _, _ -> startActivity(Intent(this, SettingsActivity::class.java)) }
+                .setNegativeButton("Vazgeç", null).show()
+            return
+        }
+        val need = ArrayList<String>()
+        if (ch == SendChannel.SMS && ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS)
+            != PackageManager.PERMISSION_GRANTED) need += Manifest.permission.SEND_SMS
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED && !getSharedPreferences("ui", MODE_PRIVATE).getBoolean("asked_notif", false)
+        ) {
+            need += Manifest.permission.POST_NOTIFICATIONS
+            getSharedPreferences("ui", MODE_PRIVATE).edit().putBoolean("asked_notif", true).apply()
+        }
+        if (need.isNotEmpty()) {
+            afterPermission = { startBackground() }
+            askPermissions.launch(need.toTypedArray())
+            return
+        }
+        val s = store.settings
+        val commonMsg = f<TextInputEditText>(R.id.etMessage).text?.toString().orEmpty()
+        val commonFile = if (ch == SendChannel.SMS) null else store.commonFileUri
+        val plans = plansFor(chosenList)
+        val problems = plans.count { it.note.isNotEmpty() }
+        val msg = buildString {
+            append("${chosenList.size} kişiye ${ch.title} gönderilecek (tahmini ${fmtDuration(estimateSeconds(chosenList.size - problems, s))}).\n")
+            if (problems > 0) append("\n⚠  $problems kişide sorun var, bunlar atlanacak.\n")
+            if (ch == SendChannel.EMAIL) append("\nGönderen: ${store.smtp.user}\nKonu: ${s.emailSubject.ifBlank { "(kişiye özel / boş)" }}\n")
+            if (ch == SendChannel.SMS) {
+                val parts = plans.filter { it.note.isEmpty() }.sumOf { SmsSender(this@MainActivity).parts(it.text) }
+                append("\nToplam yaklaşık $parts SMS (operatör ücreti geçerlidir).\n")
+                append("Android çok SMS gönderilince bir onay sorabilir: 'Her zaman izin ver'i seçin.\n")
+            }
+            append("\nTamamen arka planda gönderilir; uygulamayı kapatıp telefonu kullanabilirsiniz. ")
+            append("İlerleme bildirim çubuğunda görünür.")
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Gönderim başlasın mı?")
+            .setMessage(msg)
+            .setPositiveButton("Başlat") { _, _ ->
+                val name = commonFile?.let { displayName(this, it) } ?: ""
+                val cid = CampaignRepo.start(listName.ifBlank { "Liste" }, commonMsg,
+                    if (s.withFile && ch != SendChannel.SMS) name else "", false, chosenList, ch.key)
+                val ok = BulkService.start(this, SendJob(chosenList, commonMsg, commonFile, name, store.folderUri, s, cid))
+                if (!ok) toast("Zaten bir gönderim çalışıyor.")
+                else {
+                    liveClosed = false
+                    f<NestedScrollView>(R.id.pageSend).smoothScrollTo(0, 0)
+                }
+            }
+            .setNegativeButton("Vazgeç", null)
+            .show()
+    }
+
     // ------------------------------------------------------------------ canlı durum
 
     private fun observeState() {
@@ -693,7 +855,8 @@ class MainActivity : AppCompatActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     SendState.serviceOn.collect { on ->
-                        f<View>(R.id.bannerPermission).visibility = if (on || demo) View.GONE else View.VISIBLE
+                        f<View>(R.id.bannerPermission).visibility =
+                            if (on || demo || channel() != SendChannel.WHATSAPP) View.GONE else View.VISIBLE
                     }
                 }
                 launch {
@@ -851,8 +1014,9 @@ class MainActivity : AppCompatActivity() {
                 c.finished > 0 -> "tamamlandı"
                 else -> "yarım kaldı"
             }
+            val chTitle = SendChannel.of(c.channel).title
             item.findViewById<TextView>(R.id.tvCampSub).text =
-                "${dateFmt.format(Date(c.started))}  •  ${c.total} kişi  •  $state"
+                "${dateFmt.format(Date(c.started))}  •  $chTitle  •  ${c.total} kişi  •  $state"
             item.findViewById<TextView>(R.id.tvCampOk).text = "✓ ${c.ok} gönderildi"
             val e = item.findViewById<TextView>(R.id.tvCampErr)
             e.text = "✕ ${c.error} hata"
@@ -882,7 +1046,7 @@ class MainActivity : AppCompatActivity() {
     private fun showCampaignDetail(c: Campaign) {
         val names = mapOf("ok" to "✓ Gönderildi", "error" to "✕ Hata", "skip" to "– Atlandı", "wait" to "• Gönderilmedi")
         val body = c.results.joinToString("\n") { r ->
-            "${r.contact.name.ifBlank { "+" + r.contact.phone }}  —  ${names[r.status] ?: r.status}" +
+            "${r.contact.name.ifBlank { SendChannel.of(c.channel).address(r.contact) }}  —  ${names[r.status] ?: r.status}" +
                 (if (r.note.isNotBlank()) "  (${r.note})" else "")
         }
         MaterialAlertDialogBuilder(this)
@@ -901,6 +1065,13 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val label = if (statuses == setOf("error")) "hatalılar" else "tekrar"
+        if (camp.channel != store.settings.channel) {
+            store.settings = store.settings.copy(channel = camp.channel)
+            f<MaterialButtonToggleGroup>(R.id.toggleChannel).check(when (camp.channel) {
+                "sms" -> R.id.chSms; "email" -> R.id.chMail; else -> R.id.chWa
+            })
+            applyChannelUi()
+        }
         setContacts(list, "${camp.listName} ($label)", checkAll = true)
         if (camp.message.isNotBlank()) f<TextInputEditText>(R.id.etMessage).setText(camp.message)
         liveClosed = true
@@ -966,6 +1137,18 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ demo (ekran görüntüleri için)
 
     private fun loadDemo() {
+        intent.getStringExtra("channel")?.let { ch ->
+            store.settings = store.settings.copy(channel = ch,
+                emailSubject = if (ch == "email") "Sınav sonucunuz – {ad}" else store.settings.emailSubject)
+            if (ch == "email" && !store.smtp.ready)
+                store.smtp = SmtpConfig("smtp.gmail.com", 465, "ssl", "okul@gmail.com", "demo", "Okul Müdürlüğü")
+            f<MaterialButtonToggleGroup>(R.id.toggleChannel).check(when (ch) {
+                "sms" -> R.id.chSms; "email" -> R.id.chMail; else -> R.id.chWa
+            })
+            f<TextInputEditText>(R.id.etSubject).setText(store.settings.emailSubject)
+            applyChannelUi()
+            recheck(false)
+        }
         f<TextInputEditText>(R.id.etMessage).setText(
             "{Merhaba|Selam} {ilkad}, yeni kampanyamız başladı! Detaylar için bize yazabilirsiniz."
         )

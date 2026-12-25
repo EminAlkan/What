@@ -8,7 +8,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-const val APP_VERSION = "3.0"
+const val APP_VERSION = "3.1"
 
 data class SendSettings(
     val minDelaySec: Int = 45,
@@ -29,7 +29,41 @@ data class SendSettings(
     val waitIdle: Boolean = true,    // telefonu kullanırken araya girme
     val returnToApp: Boolean = true, // gönderimden sonra kullandığınız uygulamaya dön
     val matchByName: Boolean = false, // dosyayı kişinin adından bul ("Ahmet Yılmaz.pdf")
+    val channel: String = "whatsapp", // whatsapp / sms / email
+    val emailSubject: String = "",
 )
+
+/** E-posta gönderen hesap (SMTP). Şifre uygulamanın özel alanında saklanır. */
+data class SmtpConfig(
+    val host: String = "",
+    val port: Int = 465,
+    val security: String = "ssl",   // ssl / starttls
+    val user: String = "",
+    val pass: String = "",
+    val name: String = "",
+) {
+    val ready: Boolean get() = host.isNotBlank() && user.isNotBlank() && pass.isNotBlank()
+
+    companion object {
+        val PRESETS = linkedMapOf(
+            "Gmail" to Triple("smtp.gmail.com", 465, "ssl"),
+            "Outlook" to Triple("smtp-mail.outlook.com", 587, "starttls"),
+            "Yandex" to Triple("smtp.yandex.com.tr", 465, "ssl"),
+            "Yahoo" to Triple("smtp.mail.yahoo.com", 465, "ssl"),
+        )
+
+        fun guess(user: String): Triple<String, Int, String>? {
+            val d = user.substringAfter('@', "").lowercase()
+            return when {
+                d == "gmail.com" || d == "googlemail.com" -> PRESETS["Gmail"]
+                d in setOf("outlook.com", "hotmail.com", "live.com", "msn.com", "outlook.com.tr", "hotmail.com.tr") -> PRESETS["Outlook"]
+                d.startsWith("yandex.") -> PRESETS["Yandex"]
+                d.startsWith("yahoo.") -> PRESETS["Yahoo"]
+                else -> null
+            }
+        }
+    }
+}
 
 data class SendJob(
     val contacts: List<Contact>,
@@ -115,6 +149,8 @@ class Store(private val ctx: Context) {
             waitIdle = sp.getBoolean("wait_idle", true),
             returnToApp = sp.getBoolean("return_app", true),
             matchByName = sp.getBoolean("by_name", false),
+            channel = sp.getString("channel", "whatsapp") ?: "whatsapp",
+            emailSubject = sp.getString("mail_subject", "") ?: "",
         )
         set(s) = sp.edit()
             .putInt("min", s.minDelaySec).putInt("max", s.maxDelaySec)
@@ -127,7 +163,21 @@ class Store(private val ctx: Context) {
             .putInt("open_wait", s.openWaitSec).putBoolean("wait_idle", s.waitIdle)
             .putBoolean("return_app", s.returnToApp)
             .putBoolean("by_name", s.matchByName)
+            .putString("channel", s.channel).putString("mail_subject", s.emailSubject)
             .apply()
+
+    var smtp: SmtpConfig
+        get() = SmtpConfig(
+            host = sp.getString("smtp_host", "") ?: "",
+            port = sp.getInt("smtp_port", 465),
+            security = sp.getString("smtp_sec", "ssl") ?: "ssl",
+            user = sp.getString("smtp_user", "") ?: "",
+            pass = sp.getString("smtp_pass", "") ?: "",
+            name = sp.getString("smtp_name", "") ?: "",
+        )
+        set(c) = sp.edit().putString("smtp_host", c.host).putInt("smtp_port", c.port)
+            .putString("smtp_sec", c.security).putString("smtp_user", c.user)
+            .putString("smtp_pass", c.pass).putString("smtp_name", c.name).apply()
 
     // --- daha önce gönderilenler ---
     fun isSent(phone: String) = sp.getStringSet("sent", emptySet())!!.contains(phone)
@@ -147,12 +197,12 @@ class Store(private val ctx: Context) {
 
     // --- rapor (Excel'de açılabilen CSV) ---
     val reportFile: File get() = File(ctx.filesDir, "rapor.csv")
-    fun appendReport(c: Contact, ok: Boolean, note: String) {
+    fun appendReport(c: Contact, ok: Boolean, note: String, address: String = c.phone) {
         val f = reportFile
-        if (!f.exists()) f.writeText("﻿Tarih;Satır;Ad;Telefon;Durum;Açıklama\n")
+        if (!f.exists()) f.writeText("﻿Tarih;Satır;Ad;Telefon / E-posta;Durum;Açıklama\n")
         fun q(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
         f.appendText(
-            listOf(stamp.format(Date()), c.row.toString(), c.name, c.phone, if (ok) "Gönderildi" else "HATA", note)
+            listOf(stamp.format(Date()), c.row.toString(), c.name, address, if (ok) "Gönderildi" else "HATA", note)
                 .joinToString(";") { q(it) } + "\n"
         )
     }
