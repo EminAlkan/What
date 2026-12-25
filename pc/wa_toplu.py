@@ -635,8 +635,8 @@ def screenshot(args: list[str]) -> int:
 
     def s_panel():
         shot("09_gonderim_paneli.png")
-        app.panel.destroy()
-        app.attributes("-topmost", True)
+        app.close_panel()
+        app.deiconify()
         app.lift()
         app.focus_force()
         app.show("send")
