@@ -52,7 +52,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          mkdir -p /tmp/eg && cp shots/*.png /tmp/eg/ 2>/dev/null || exit 0
+          mkdir -p /tmp/eg && cp shots/* /tmp/eg/ 2>/dev/null || exit 0
           cd /tmp/eg
           git init -q -b ekran-goruntuleri
           git -c user.name=ci -c user.email=ci@example.com add -A
@@ -64,11 +64,6 @@ jobs:
         run: |
           Copy-Item pc\dist\WaToplu.exe WaToplu.exe
           Copy-Item pc\BENIOKU.md Kullanim_Kilavuzu.md
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: WaToplu-exe
-          path: WaToplu.exe
 
       - name: İndirme linkini yayınla (Releases)
         shell: bash

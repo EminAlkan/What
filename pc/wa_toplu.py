@@ -532,7 +532,11 @@ def screenshot(args: list[str]) -> int:
     out_dir, excel = Path(args[0]), args[1]
     out_dir.mkdir(parents=True, exist_ok=True)
     os.environ["APPDATA"] = tempfile.mkdtemp()   # temiz ayarlarla
-    app = App()
+    try:
+        app = App()
+    except Exception:
+        (out_dir / "hata.txt").write_text(traceback.format_exc(), encoding="utf-8")
+        return 1
     send = app.pages["send"]
     send.set_message("{Merhaba|Selam} {ilkad}, yeni kampanyamız başladı! Detaylar için bize yazabilirsiniz.")
 

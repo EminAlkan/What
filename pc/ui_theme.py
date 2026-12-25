@@ -194,7 +194,10 @@ def pill_button(master, text, command, kind="neutral", **kw):
         "neutral": (C["card2"], C["text"], C["border"]),
         "accent": (C["accent_soft"], C["accent_text"], C["accent_soft"]),
     }[kind]
-    return ctk.CTkButton(master, text=text, command=command, height=28, corner_radius=14, font=F(12),
+    kw.setdefault("height", 28)
+    kw.setdefault("corner_radius", 14)
+    kw.setdefault("font", F(12))
+    return ctk.CTkButton(master, text=text, command=command,
                          fg_color=colors[0], text_color=colors[1], hover_color=colors[2], **kw)
 
 
