@@ -231,6 +231,24 @@ class SendPage(ctk.CTkFrame):
         self.b_cfile_x = ctk.CTkButton(fr, text="✕", width=30, height=30, corner_radius=15, font=F(12),
                                        fg_color="transparent", hover_color=C["card2"], text_color=C["muted"],
                                        command=self.clear_common_file)
+        fold = ctk.CTkFrame(self.files_body, fg_color=C["card2"], corner_radius=10)
+        fold.pack(fill="x", pady=(12, 0))
+        fi = ctk.CTkFrame(fold, fg_color="transparent")
+        fi.pack(fill="x", padx=12, pady=(10, 4))
+        ctk.CTkLabel(fi, text="Dosya klasörü", font=F(12, True), text_color=C["text"]).pack(side="left")
+        self.l_folder = ctk.CTkLabel(fi, text="", font=F(12), text_color=C["muted"])
+        self.l_folder.pack(side="left", padx=8)
+        ctk.CTkButton(fi, text="Seç…", width=60, height=28, corner_radius=8, font=F(12), fg_color=C["card"],
+                      hover_color=C["border"], text_color=C["text"], border_width=1, border_color=C["border"],
+                      command=self.pick_folder).pack(side="right")
+        self.v_byname = tk.BooleanVar(value=s.match_by_name)
+        ctk.CTkSwitch(fold, text="Dosyayı kişinin adından bul  (ör. \"Ahmet Yılmaz.pdf\" → Ahmet)",
+                      variable=self.v_byname, font=F(12), text_color=C["text"], progress_color=C["accent"],
+                      command=self.refresh_all).pack(anchor="w", padx=12, pady=(4, 4))
+        ctk.CTkLabel(fold, text="Excel'e uzantısız yazmanız yeterli: \"karne\" → karne.pdf.  "
+                                "Birden fazla dosya için: karne; sertifika",
+                     font=F(11), text_color=C["muted"], wraplength=420, justify="left").pack(anchor="w", padx=12,
+                                                                                             pady=(0, 10))
         self.v_caption = tk.BooleanVar(value=s.caption)
         ctk.CTkSwitch(self.files_body, text="Mesajı dosyanın altına yaz (açıklama)", variable=self.v_caption,
                       font=F(13), text_color=C["text"], progress_color=C["accent"],
@@ -335,9 +353,11 @@ class SendPage(ctk.CTkFrame):
         s.send_common = bool(self.v_common.get())
         s.mode = "file" if self.v_files.get() else "text"
         s.caption = bool(self.v_caption.get())
+        s.match_by_name = bool(self.v_byname.get())
         return s
 
     def on_show(self):
+        self.show_folder()
         self.v_speed.set(self._speed_name())
         self.refresh_templates()
         self.refresh_all()
@@ -372,6 +392,7 @@ class SendPage(ctk.CTkFrame):
 
     def on_contacts(self, keep_table=False):
         app = self.app
+        self.show_folder()
         cs = app.contacts
         if not cs:
             self.loaded.pack_forget()
@@ -536,6 +557,24 @@ class SendPage(ctk.CTkFrame):
         if not initial:
             self.refresh_all()
 
+    def pick_folder(self):
+        p = filedialog.askdirectory(title="Kişiye özel dosyaların (ör. öğrenci sonuçları) klasörü")
+        if p:
+            self.app.s.folder = p
+            self.app.store.save_settings(self.app.s)
+            self.show_folder()
+            self.refresh_all()
+
+    def show_folder(self):
+        s = self.app.s
+        if s.folder:
+            txt = short(s.folder, 42)
+        elif s.excel_path:
+            txt = "Excel'in klasörü"
+        else:
+            txt = "seçilmedi"
+        self.l_folder.configure(text=tk_safe(txt))
+
     def pick_common_file(self):
         p = filedialog.askopenfilename(title="Herkese gidecek dosya / resim")
         if p:
@@ -593,9 +632,9 @@ class SendPage(ctk.CTkFrame):
         self.l_to.configure(text=tk_safe(c.name or "-"))
         self.l_to2.configure(text=(f"+{c.phone}" if c.valid else f"{c.raw_phone} (geçersiz)") +
                              f"    •    {self.preview_index + 1} / {len(cs)}")
-        text, fpath, note = plan_for(c, s)
-        if fpath:
-            p = Path(fpath)
+        text, files, note = plan_for(c, s)
+        if files:
+            p = Path(files[0])
             if p.suffix.lower() in IMAGE_EXT:
                 try:
                     im = Image.open(p)
@@ -608,6 +647,13 @@ class SendPage(ctk.CTkFrame):
             else:
                 self.pv_doc.configure(text="▤  " + tk_safe(short(p.name, 34)))
                 self.pv_doc.pack(anchor="e", before=self.pv_bubble)
+            if len(files) > 1:
+                extra = ", ".join(short(Path(x).name, 22) for x in files[1:3])
+                more = f" +{len(files) - 3}" if len(files) > 3 else ""
+                self.pv_doc.configure(text=("▤  " + tk_safe(short(p.name, 30)) + "\n" if self._img is None else "") +
+                                      "＋ " + tk_safe(extra) + more)
+                self.pv_doc.pack(anchor="e", before=self.pv_bubble)
+        fpath = files[0] if files else None
         cap = s.mode == "file" and s.caption and fpath and text
         self.pv_bubble.configure(text=tk_safe(text) if text else "(mesaj yok)")
         self.pv_time.configure(text=datetime.now().strftime("%H:%M") + "  ✓✓")

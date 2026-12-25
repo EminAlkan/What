@@ -61,6 +61,7 @@ class Settings:
     open_wait: float = 4.0        # Masaüstü: sohbetin açılması için beklenen süre (sn)
     theme: str = "light"          # "light" / "dark" / "system"
     recent: list = field(default_factory=list)   # son açılan Excel dosyaları
+    match_by_name: bool = False   # dosyayı kişinin adından bul ("Ahmet Yılmaz.pdf")
 
 
 # ----------------------------------------------------------------- metin yardımcıları
@@ -272,52 +273,123 @@ def load_contacts(path: str, cc: str = "90") -> tuple[list[Contact], list[str]]:
     return parse_contacts(read_rows(path), cc)
 
 
-def resolve_file(ref: str, folder: str, excel_path: str) -> str | None:
-    """Belge yolunu bulur: tam yol, ya da klasörde (alt klasörler dahil) dosya adı."""
-    ref = (ref or "").strip().strip('"')
-    if not ref:
-        return None
-    p = Path(ref)
-    if p.is_absolute() and p.is_file():
-        return str(p)
-    name = re.split(r"[\\/]", ref)[-1].lower()
-    bases = [b for b in (folder, str(Path(excel_path).parent) if excel_path else "") if b]
+_IDX: dict = {"key": None, "time": 0.0, "exact": {}, "stem": {}}
+
+
+def _split_ext(name: str) -> tuple[str, str]:
+    """'resim.jpg' -> ('resim', '.jpg'); 'Ahmet Yılmaz' -> ('Ahmet Yılmaz', '')."""
+    m = re.match(r"^(.*)(\.[A-Za-z0-9]{1,5})$", name)
+    return (m.group(1), m.group(2)) if m and m.group(1).strip() else (name, "")
+
+
+def file_index(bases: list[str]) -> tuple[dict, dict]:
+    """Klasörlerdeki dosyaları dizinler: tam ad -> yol, uzantısız sade ad -> [yollar].
+    Aynı klasörler için 10 saniye boyunca tekrar taranmaz."""
+    import time
+    key = tuple(bases)
+    if _IDX["key"] == key and time.time() - _IDX["time"] < 10:
+        return _IDX["exact"], _IDX["stem"]
+    exact: dict[str, str] = {}
+    stem: dict[str, list[str]] = {}
     for base in bases:
-        cand = Path(base) / ref
-        if cand.is_file():
-            return str(cand)
-        for root, _dirs, files in os.walk(base):
-            if root[len(base):].count(os.sep) > 2:
-                continue
-            for f in files:
-                if f.lower() == name:
-                    return str(Path(root) / f)
-    return None
+        if not base or not os.path.isdir(base):
+            continue
+        for root, dirs, files in os.walk(base):
+            if root[len(base):].count(os.sep) >= 2:
+                dirs[:] = []
+            for f in sorted(files):
+                if f.startswith("~$") or f.lower().endswith(("_rapor.csv",)):
+                    continue
+                full = str(Path(root) / f)
+                exact.setdefault(f.lower(), full)
+                key2 = normalize(_split_ext(f)[0])
+                if key2:
+                    stem.setdefault(key2, []).append(full)
+    _IDX.update(key=key, time=time.time(), exact=exact, stem=stem)
+    return exact, stem
+
+
+def _bases(folder: str, excel_path: str) -> list[str]:
+    out = []
+    for b in (folder, str(Path(excel_path).parent) if excel_path else ""):
+        if b and b not in out:
+            out.append(b)
+    return out
+
+
+def resolve_files(ref: str, folder: str, excel_path: str) -> tuple[list[str], list[str]]:
+    """Excel hücresindeki dosya(lar)ı bulur. Uzantı yazmak gerekmez ('resim' -> resim.jpg).
+    Birden fazla dosya ';' ile ayrılabilir. Dönüş: (bulunan yollar, bulunamayan adlar)."""
+    refs = [r.strip().strip('"') for r in re.split(r"[;\n]", ref or "") if r.strip().strip('"')]
+    found: list[str] = []
+    missing: list[str] = []
+    exact, stem = file_index(_bases(folder, excel_path))
+    for r in refs:
+        p = Path(r)
+        hits: list[str] = []
+        if p.is_absolute() or re.match(r"^[A-Za-z]:[\\/]", r):
+            if p.is_file():
+                hits = [str(p)]
+            elif p.parent.is_dir():   # tam yol ama uzantısız
+                want = normalize(_split_ext(p.name)[0])
+                hits = sorted(str(x) for x in p.parent.iterdir()
+                              if x.is_file() and normalize(_split_ext(x.name)[0]) == want)
+        if not hits:
+            name = re.split(r"[\\/]", r)[-1]
+            if name.lower() in exact:
+                hits = [exact[name.lower()]]
+            else:
+                hits = list(stem.get(normalize(_split_ext(name)[0]), []))
+        if hits:
+            found.extend(h for h in hits if h not in found)
+        else:
+            missing.append(r)
+    return found, missing
+
+
+def files_by_name(c: Contact, folder: str, excel_path: str) -> list[str]:
+    """Kişinin adıyla (ya da numarasıyla) aynı adlı dosyaları bulur: 'Ahmet Yılmaz.pdf'."""
+    _exact, stem = file_index(_bases(folder, excel_path))
+    for key in (normalize(c.name), c.phone, c.phone[2:] if c.phone.startswith("90") else "",
+                "0" + c.phone[2:] if c.phone.startswith("90") else ""):
+        if key and key in stem:
+            return list(stem[key])
+    return []
+
+
+def resolve_file(ref: str, folder: str, excel_path: str) -> str | None:
+    found, _m = resolve_files(ref, folder, excel_path)
+    return found[0] if found else None
 
 
 # ----------------------------------------------------------------- gönderim planı
 
-def plan_for(c: Contact, s: Settings) -> tuple[str, str | None, str]:
-    """Bir kişiye ne gidecek: (mesaj, dosya yolu, hata notu)."""
+def plan_for(c: Contact, s: Settings) -> tuple[str, list[str], str]:
+    """Bir kişiye ne gidecek: (mesaj, dosya yolları, hata notu)."""
     if c.personal_msg and c.message:
         template = c.message
     else:
         template = s.common_message if s.send_common else ""
     text = render(template, c.name)
-    fpath, note = None, ""
+    files: list[str] = []
+    note = ""
     if s.mode == "file":
-        if c.personal_file:
-            if not c.file_ref:
-                note = "Özel dosya işaretli ama dosya yolu boş"
-            else:
-                fpath = resolve_file(c.file_ref, s.folder, s.excel_path)
-                if not fpath:
-                    note = f"Dosya bulunamadı: {c.file_ref}"
-        elif s.common_file.strip():
-            fpath = s.common_file.strip()
-    if not note and not text and not fpath:
+        if c.personal_file and c.file_ref:
+            files, missing = resolve_files(c.file_ref, s.folder, s.excel_path)
+            if missing:
+                note = "Dosya bulunamadı: " + ", ".join(missing)
+        elif c.personal_file:
+            note = "Özel dosya işaretli ama dosya adı boş"
+        else:
+            if s.match_by_name:
+                files = files_by_name(c, s.folder, s.excel_path)
+            if not files and s.common_file.strip():
+                files = [s.common_file.strip()]
+            if not files and s.match_by_name:
+                note = f"Adına dosya bulunamadı ({c.name or c.phone})"
+    if not note and not text and not files:
         note = "Gönderilecek mesaj/dosya yok"
-    return text, fpath, note
+    return text, files, note
 
 
 

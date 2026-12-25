@@ -97,6 +97,14 @@ Alttaki **Gönderimi Başlat** düğmesiyle gönderim başlar. Başlayınca:
 - **Tema** (Açık / Koyu / Sistem)
 - Rapor ve kayıtlar
 
+
+### Dosya eşleştirme (öğrenci sonuçları vb.)
+
+- **Uzantı yazmanız gerekmez.** Excel'e `ahmet_sonuc` yazmanız yeterli. Klasörde `ahmet_sonuc.pdf` ya da `.jpg` hangisi varsa o gider. Büyük/küçük harf ve Türkçe karakter farkı önemli değil.
+- **Birden fazla dosya** göndermek için noktalı virgülle ayırın: `karne; sertifika`.
+- **Kişinin adından bul:** "Dosya" kartındaki bu anahtarı açarsanız Excel'deki dosya sütununu boş bırakabilirsiniz. Klasörde `Ahmet Yılmaz.pdf` (ya da `ahmet_yilmaz.pdf` veya `05321234567.pdf`) varsa dosya Ahmet'e gider. Adına dosya bulunamayan kişi atlanır ve raporda gösterilir.
+- **Dosya klasörü** doğrudan "Dosya" kartından seçilir. Öğrenci sonuçlarını tek klasöre koyup o klasörü seçmeniz yeterli.
+
 ## 5. Spam / ban riskini azaltmak için
 
 | Ayar | Öneri |

@@ -28,6 +28,7 @@ data class SendSettings(
     val openWaitSec: Int = 3,        // WhatsApp'ın açılması için bekleme
     val waitIdle: Boolean = true,    // telefonu kullanırken araya girme
     val returnToApp: Boolean = true, // gönderimden sonra kullandığınız uygulamaya dön
+    val matchByName: Boolean = false, // dosyayı kişinin adından bul ("Ahmet Yılmaz.pdf")
 )
 
 data class SendJob(
@@ -113,6 +114,7 @@ class Store(private val ctx: Context) {
             openWaitSec = sp.getInt("open_wait", 3),
             waitIdle = sp.getBoolean("wait_idle", true),
             returnToApp = sp.getBoolean("return_app", true),
+            matchByName = sp.getBoolean("by_name", false),
         )
         set(s) = sp.edit()
             .putInt("min", s.minDelaySec).putInt("max", s.maxDelaySec)
@@ -124,6 +126,7 @@ class Store(private val ctx: Context) {
             .putString("h_end", s.hourEnd).putString("cc", s.countryCode)
             .putInt("open_wait", s.openWaitSec).putBoolean("wait_idle", s.waitIdle)
             .putBoolean("return_app", s.returnToApp)
+            .putBoolean("by_name", s.matchByName)
             .apply()
 
     // --- daha önce gönderilenler ---

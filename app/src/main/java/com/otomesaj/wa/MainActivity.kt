@@ -61,7 +61,7 @@ class MainActivity : AppCompatActivity() {
     private val checked = LinkedHashSet<Int>()
     private var listName = ""
     private var previewIndex = 0
-    private var folderIndex: Map<String, Uri>? = null
+    private var folderIndex: FileIndex? = null
     private var demo = false
     private var demoLive = false
     private var liveClosed = true
@@ -87,6 +87,17 @@ class MainActivity : AppCompatActivity() {
             keepPermission(uri)
             store.sheetUri = uri
             loadContacts(uri, showWarnings = true)
+        }
+    }
+
+    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: SecurityException) {
+            }
+            store.folderUri = uri
+            refreshFolderIndex()
         }
     }
 
@@ -222,6 +233,13 @@ class MainActivity : AppCompatActivity() {
             refreshAll()
         }
         f<MaterialButton>(R.id.btnCommonFile).setOnClickListener { pickCommonFile.launch(arrayOf("*/*")) }
+        f<MaterialButton>(R.id.btnFolder).setOnClickListener { pickFolder.launch(null) }
+        val swByName = f<MaterialSwitch>(R.id.swByName)
+        swByName.isChecked = s.matchByName
+        swByName.setOnCheckedChangeListener { _, on ->
+            store.settings = store.settings.copy(matchByName = on)
+            refreshAll()
+        }
         f<MaterialButton>(R.id.btnClearFile).setOnClickListener {
             store.commonFileUri = null
             showCommonFile()
@@ -476,25 +494,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshFolderIndex() {
-        val tree = store.folderUri ?: run { folderIndex = null; return }
+        val tree = store.folderUri
+        showFolder()
+        if (tree == null) {
+            folderIndex = null
+            return
+        }
         lifecycleScope.launch {
-            folderIndex = withContext(Dispatchers.IO) {
-                try {
-                    val map = HashMap<String, Uri>()
-                    fun walk(dir: DocumentFile, depth: Int) {
-                        for (x in dir.listFiles()) {
-                            if (x.isDirectory && depth < 2) walk(x, depth + 1)
-                            else if (x.isFile) x.name?.let { map.putIfAbsent(it.lowercase(), x.uri) }
-                        }
-                    }
-                    DocumentFile.fromTreeUri(this@MainActivity, tree)?.let { walk(it, 0) }
-                    map
-                } catch (_: Exception) {
-                    null
-                }
-            }
+            folderIndex = withContext(Dispatchers.IO) { FileIndex.build(this@MainActivity, tree) }
             refreshAll()
         }
+    }
+
+    private fun showFolder() {
+        val tree = store.folderUri
+        f<TextView>(R.id.tvFolder).text = tree?.let {
+            it.lastPathSegment?.substringAfterLast(':')?.ifBlank { "Ana klasör" } ?: "seçildi"
+        } ?: "seçilmedi"
     }
 
     private fun refreshAll() {
@@ -540,11 +556,17 @@ class MainActivity : AppCompatActivity() {
                 demo -> demoImage()
                 else -> null
             }
+            val extra = if (plan.labels.size > 1) "＋ " + plan.labels.drop(1).take(2).joinToString(", ") +
+                (if (plan.labels.size > 3) " +${plan.labels.size - 3}" else "") else ""
             if (bmp != null) {
                 iv.setImageBitmap(bmp)
                 iv.visibility = View.VISIBLE
+                if (extra.isNotEmpty()) {
+                    doc.text = extra
+                    doc.visibility = View.VISIBLE
+                }
             } else {
-                doc.text = "▤  $label"
+                doc.text = "▤  $label" + if (extra.isNotEmpty()) "\n$extra" else ""
                 doc.visibility = View.VISIBLE
             }
         }
@@ -579,7 +601,7 @@ class MainActivity : AppCompatActivity() {
         summaryValues["to"]?.text = "${ch.size} kişi"
         summaryValues["pm"]?.text = ch.count { it.personalMsg && it.message.isNotBlank() }.toString()
         summaryValues["file"]?.text =
-            plans.count { it.note.isEmpty() && (it.file != null || it.fileLabel.isNotEmpty()) }.toString()
+            plans.count { it.note.isEmpty() && (it.files.isNotEmpty() || it.labels.isNotEmpty()) }.toString()
         summaryValues["eta"]?.text = if (okN > 0) "~ " + fmtDuration(estimateSeconds(okN, s)) else "—"
         summaryValues["method"]?.text = if (s.business) "WhatsApp Business" else "WhatsApp"
         val pr = f<TextView>(R.id.tvProblems)

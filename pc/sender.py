@@ -238,10 +238,14 @@ class WhatsAppWeb:
             if line:
                 d.execute_script("document.execCommand('insertText', false, arguments[0]);", line)
 
-    def send(self, phone: str, text: str, file_path: str | None, stop,
+    def send(self, phone: str, text: str, files, stop,
              caption: bool = False) -> tuple[bool, str]:
-        """Sıra: önce dosya, sonra mesaj. 'caption' seçiliyse mesaj dosyanın altına yazılır."""
+        """Sıra: önce dosya(lar), sonra mesaj. 'caption' seçiliyse mesaj ilk dosyanın altına yazılır."""
         d = self.driver
+        if isinstance(files, str):
+            files = [files]
+        files = [f for f in (files or []) if f]
+        file_path = files[0] if files else None
         as_caption = bool(caption and text and file_path)
         url = f"https://web.whatsapp.com/send?phone={phone}"
         if text and not file_path:
@@ -266,16 +270,23 @@ class WhatsAppWeb:
             self.js("__wa.closeDialog()")
             return False, "Numara WhatsApp'ta yok veya geçersiz"
 
-        # 1) Dosya
+        # 1) Dosya(lar)
         if file_path:
-            self._human(stop)
-            ok, note, caption_done = self._send_file(file_path, text if as_caption else None, stop)
-            if not ok:
-                return False, note
+            caption_done = False
+            n = len(files)
+            what = "dosya" if n == 1 else f"{n} dosya"
+            for i, fp in enumerate(files):
+                self._human(stop) if i == 0 else self._human(stop, 1.5, 3.0)
+                ok, note, cap = self._send_file(fp, text if (as_caption and i == 0) else None, stop)
+                if not ok:
+                    prefix = f"{i} dosya gitti, " if i else ""
+                    return False, prefix + note
+                if i == 0:
+                    caption_done = cap
             if as_caption and caption_done:
-                return True, "dosya + açıklama"
+                return True, f"{what} + açıklama"
             if not text:
-                return True, "dosya"
+                return True, what
             self._human(stop, 1.5, 3.0)
             # 2) Mesaj (dosyadan sonra)
             try:
@@ -286,7 +297,7 @@ class WhatsAppWeb:
             ok, note = self._press_send_in_chat(stop)
             if not ok:
                 return False, "Dosya gitti, mesaj gitmedi: " + note
-            return True, "dosya + mesaj"
+            return True, f"{what} + mesaj"
 
         # Sadece mesaj
         if text:
@@ -507,7 +518,7 @@ def run_campaign(s: Settings, contacts: list[Contact], store: Store, wa, stop, u
             label = c.name or c.phone
             ui.progress(f"{i + 1} / {total}  •  {label}", i / max(total, 1))
 
-            text, fpath, note = plan_for(c, s)
+            text, files, note = plan_for(c, s)
             if note:  # WhatsApp'a gidilmeden atlanır
                 append_report(s.excel_path, c, False, note)
                 stats["skip"] += 1
@@ -516,7 +527,7 @@ def run_campaign(s: Settings, contacts: list[Contact], store: Store, wa, stop, u
                 continue
 
             ui.status(c, "sending", "Gönderiliyor…")
-            ok, info = wa.send(c.phone, text, fpath, stop, caption=s.caption)
+            ok, info = wa.send(c.phone, text, files, stop, caption=s.caption)
             append_report(s.excel_path, c, ok, info)
             if ok:
                 store.mark_sent(c.phone)

@@ -145,7 +145,7 @@ class WaAccessibilityService : AccessibilityService() {
                 SendState.addLog("❌ ${if (s.business) "WhatsApp Business" else "WhatsApp"} telefonda yüklü değil.")
                 return
             }
-            val folderIndex = withContext(Dispatchers.IO) { indexFolder(j.folder) }
+            val folderIndex = withContext(Dispatchers.IO) { FileIndex.build(this@WaAccessibilityService, j.folder) }
             SendState.addLog("▶ Başladı: $total kişi")
             hint("Arada telefonu kullanabilirsiniz", HintLevel.OK)
 
@@ -236,16 +236,21 @@ class WaAccessibilityService : AccessibilityService() {
         val previous = rootInActiveWindow?.packageName?.toString()
         hint("Gönderiliyor: birkaç saniye ekrana dokunmayın", HintLevel.BUSY)
         try {
-            val file = plan.file
-            if (file != null) {
+            if (plan.files.isNotEmpty()) {
                 val wantCaption = s.caption && plan.text.isNotBlank()
-                val r = sendFile(pkg, c.phone, file, if (wantCaption) plan.text else null, s)
-                if (!r.ok) return r
-                if (plan.text.isBlank()) return Result(true, "dosya")
-                if (r.captionDone) return Result(true, "dosya + açıklama")
+                val what = if (plan.files.size == 1) "dosya" else "${plan.files.size} dosya"
+                var captionDone = false
+                for ((i, file) in plan.files.withIndex()) {
+                    if (i > 0) delay(Random.nextLong(1500, 3000))
+                    val r = sendFile(pkg, c.phone, file, if (wantCaption && i == 0) plan.text else null, s)
+                    if (!r.ok) return if (i == 0) r else Result(false, "$i dosya gitti, sonra: ${r.note}")
+                    if (i == 0) captionDone = r.captionDone
+                }
+                if (plan.text.isBlank()) return Result(true, what)
+                if (captionDone) return Result(true, "$what + açıklama")
                 delay(Random.nextLong(1500, 3000))
                 val t = sendText(pkg, c.phone, plan.text, s)
-                return if (t.ok) Result(true, "dosya + mesaj") else Result(false, "Dosya gitti, mesaj gitmedi: ${t.note}")
+                return if (t.ok) Result(true, "$what + mesaj") else Result(false, "Dosya gitti, mesaj gitmedi: ${t.note}")
             }
             val t = sendText(pkg, c.phone, plan.text, s)
             return if (t.ok) Result(true, "mesaj") else t

@@ -507,6 +507,19 @@ def selftest(args: list[str]) -> int:
         assert contacts[2].phone == "905441112233" and contacts[2].personal_file and not contacts[2].personal_msg
         text, _f, _n = plan_for(contacts[1], Settings(common_message="Selam {ilkad}", mode="text"))
         assert text == "Selam Ayşe", text
+        # dosya eşleştirme: uzantısız ad, çoklu dosya, kişi adından bulma
+        import tempfile
+        import core
+        d = Path(tempfile.mkdtemp())
+        for n in ("Ahmet Yılmaz.pdf", "karne.pdf", "resim.JPG", "ayse_demir.png"):
+            (d / n).write_text("x")
+        fs, miss = core.resolve_files("resim; karne", str(d), "")
+        assert len(fs) == 2 and not miss, (fs, miss)
+        fs, miss = core.resolve_files(str(d / "karne"), "", "")
+        assert fs and not miss, (fs, miss)
+        core._IDX["key"] = None
+        assert core.files_by_name(contacts[0], str(d), ""), "isimden bulunamadı"
+        assert core.files_by_name(contacts[1], str(d), ""), "Ayşe Demir -> ayse_demir bulunamadı"
         import desktop
         desktop.set_clipboard_text("Merhaba 😀\nikinci satır")
         got = desktop.get_clipboard_text()

@@ -20,8 +20,65 @@ data class Contact(
 
 data class ParseResult(val contacts: List<Contact>, val warnings: List<String>)
 
-/** Bir kişiye ne gideceği: mesaj, dosya ve (varsa) gönderilememe nedeni. */
-data class Plan(val text: String, val file: Uri?, val fileLabel: String, val note: String)
+/** Bir kişiye ne gideceği: mesaj, dosya(lar) ve (varsa) gönderilememe nedeni. */
+data class Plan(val text: String, val files: List<Uri>, val labels: List<String>, val note: String) {
+    val file: Uri? get() = files.firstOrNull()
+    val fileLabel: String get() = labels.firstOrNull().orEmpty()
+}
+
+/**
+ * Dosya klasörünün dizini: tam ad -> dosya ve uzantısız sade ad -> dosyalar.
+ * Böylece Excel'e "karne" yazmak yeterli olur (karne.pdf / karne.jpg bulunur).
+ */
+class FileIndex(
+    private val exact: Map<String, Pair<Uri, String>>,
+    private val stem: Map<String, List<Pair<Uri, String>>>,
+) {
+    fun find(ref: String): List<Pair<Uri, String>> {
+        val name = ref.trim().trim('"').substringAfterLast('/').substringAfterLast('\\').trim()
+        if (name.isEmpty()) return emptyList()
+        exact[name.lowercase()]?.let { return listOf(it) }
+        return stem[ContactParser.normalize(splitExt(name).first)] ?: emptyList()
+    }
+
+    /** Kişinin adıyla (ya da numarasıyla) aynı adlı dosyalar: "Ahmet Yılmaz.pdf". */
+    fun byName(c: Contact): List<Pair<Uri, String>> {
+        val keys = mutableListOf(ContactParser.normalize(c.name), c.phone)
+        if (c.phone.startsWith("90")) { keys += c.phone.substring(2); keys += "0" + c.phone.substring(2) }
+        for (k in keys) if (k.isNotEmpty()) stem[k]?.let { return it }
+        return emptyList()
+    }
+
+    companion object {
+        fun splitExt(name: String): Pair<String, String> {
+            val m = Regex("^(.*)(\\.[A-Za-z0-9]{1,5})$").find(name)
+            return if (m != null && m.groupValues[1].isNotBlank()) m.groupValues[1] to m.groupValues[2] else name to ""
+        }
+
+        fun build(ctx: android.content.Context, tree: Uri?): FileIndex? {
+            if (tree == null) return null
+            val exact = HashMap<String, Pair<Uri, String>>()
+            val stem = HashMap<String, MutableList<Pair<Uri, String>>>()
+            fun walk(dir: androidx.documentfile.provider.DocumentFile, depth: Int) {
+                for (f in dir.listFiles().sortedBy { it.name ?: "" }) {
+                    if (f.isDirectory && depth < 2) walk(f, depth + 1)
+                    else if (f.isFile) {
+                        val n = f.name ?: continue
+                        exact.putIfAbsent(n.lowercase(), f.uri to n)
+                        val k = ContactParser.normalize(splitExt(n).first)
+                        if (k.isNotEmpty()) stem.getOrPut(k) { mutableListOf() }.add(f.uri to n)
+                    }
+                }
+            }
+            return try {
+                androidx.documentfile.provider.DocumentFile.fromTreeUri(ctx, tree)?.let { walk(it, 0) }
+                FileIndex(exact, stem)
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+}
 
 object ContactParser {
 
@@ -139,7 +196,7 @@ object ContactParser {
                 continue
             }
             val message = cell(r, msgCol)
-            val fileRef = cell(r, fileCol).substringAfterLast('/').substringAfterLast('\\').trim()
+            val fileRef = cell(r, fileCol)
             out.add(
                 Contact(
                     row = lineNo,
@@ -172,35 +229,51 @@ object ContactParser {
 object Planner {
     /**
      * Kişiye gidecekler: özel mesaj doluysa o, değilse (seçiliyse) ortak mesaj.
-     * Dosya modunda: özel dosya varsa klasörden o, yoksa ortak dosya.
+     * Dosya modunda: özel dosya(lar) klasörden (uzantısız ad yeter, ';' ile birden fazla),
+     * yoksa (seçiliyse) kişinin adıyla aynı adlı dosya, o da yoksa ortak dosya.
      */
     fun planFor(c: Contact, s: SendSettings, commonMessage: String, commonFile: Uri?,
-                commonFileName: String, folderIndex: Map<String, Uri>?, folderChosen: Boolean): Plan {
+                commonFileName: String, index: FileIndex?, folderChosen: Boolean): Plan {
         val template = if (c.personalMsg && c.message.isNotBlank()) c.message
         else if (s.sendCommon) commonMessage else ""
         val text = TextUtil.render(template, c.name)
-        var file: Uri? = null
-        var label = ""
+        val files = ArrayList<Uri>()
+        val labels = ArrayList<String>()
         var note = ""
         if (s.withFile) {
-            if (c.personalFile) {
+            val refs = c.fileName.split(';', '\n').map { it.trim().trim('"') }.filter { it.isNotEmpty() }
+            if (c.personalFile && refs.isNotEmpty()) {
                 when {
-                    c.fileName.isBlank() -> note = "Özel dosya işaretli ama dosya adı boş"
-                    !folderChosen -> note = "Özel dosya için Ayarlar'dan 'Dosya klasörü' seçin"
-                    folderIndex == null -> label = c.fileName   // önizlemede klasör henüz taranmadı
+                    !folderChosen -> note = "Özel dosya için 'Dosya klasörü' seçin"
+                    index == null -> refs.forEach { labels += it.substringAfterLast('/').substringAfterLast('\\') }
                     else -> {
-                        file = folderIndex[c.fileName.lowercase()]
-                        label = c.fileName
-                        if (file == null) note = "Dosya klasörde bulunamadı: ${c.fileName}"
+                        val missing = ArrayList<String>()
+                        for (r in refs) {
+                            val hits = index.find(r)
+                            if (hits.isEmpty()) missing += r.substringAfterLast('/').substringAfterLast('\\')
+                            for ((u, n) in hits) if (u !in files) { files += u; labels += n }
+                        }
+                        if (missing.isNotEmpty()) note = "Dosya bulunamadı: " + missing.joinToString(", ")
                     }
                 }
-            } else if (commonFile != null) {
-                file = commonFile
-                label = commonFileName
+            } else if (c.personalFile) {
+                note = "Özel dosya işaretli ama dosya adı boş"
+            } else {
+                if (s.matchByName && index != null) {
+                    for ((u, n) in index.byName(c)) { files += u; labels += n }
+                }
+                if (files.isEmpty() && commonFile != null) {
+                    files += commonFile
+                    labels += commonFileName
+                }
+                if (files.isEmpty() && s.matchByName) {
+                    note = if (!folderChosen) "Kişi adından bulmak için 'Dosya klasörü' seçin"
+                    else if (index == null) "" else "Adına dosya bulunamadı (${c.label})"
+                }
             }
         }
-        if (note.isEmpty() && text.isBlank() && file == null && label.isEmpty()) note = "Gönderilecek mesaj/dosya yok"
-        return Plan(text, file, label, note)
+        if (note.isEmpty() && text.isBlank() && files.isEmpty() && labels.isEmpty()) note = "Gönderilecek mesaj/dosya yok"
+        return Plan(text, files, labels, note)
     }
 }
 

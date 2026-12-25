@@ -348,14 +348,17 @@ class WhatsAppDesktop:
         if not self._ensure_front():
             raise RuntimeError("WhatsApp penceresi önde değil (başka bir pencereye tıklanmış olabilir)")
 
-    def send(self, phone: str, text: str, file_path: str | None, stop,
+    def send(self, phone: str, text: str, files, stop,
              caption: bool = False) -> tuple[bool, str]:
-        as_caption = bool(caption and text and file_path)
+        if isinstance(files, str):
+            files = [files]
+        files = [f for f in (files or []) if f]
+        as_caption = bool(caption and text and files)
         self._wait_idle(stop)
         prev = user32.GetForegroundWindow()
         self._state("Gönderiliyor: birkaç saniye klavye ve fareye dokunmayın", "busy")
         try:
-            return self._send(phone, text, file_path, stop, as_caption)
+            return self._send(phone, text, files, stop, as_caption)
         finally:
             self._restore(prev)
             self._state("Arada bilgisayarı kullanabilirsiniz", "ok")
@@ -369,7 +372,7 @@ class WhatsAppDesktop:
         except Exception:
             pass
 
-    def _send(self, phone, text, file_path, stop, as_caption) -> tuple[bool, str]:
+    def _send(self, phone, text, files, stop, as_caption) -> tuple[bool, str]:
         try:
             os.startfile(f"whatsapp://send?phone={phone}")
         except OSError as e:
@@ -378,8 +381,8 @@ class WhatsAppDesktop:
         try:
             self._guard(stop)
             # 1) Dosya
-            if file_path:
-                set_clipboard_files([file_path])
+            if files:
+                set_clipboard_files(files)       # birden fazla dosya tek seferde yapıştırılır
                 self._sleep(stop, 0.4, 0.8)
                 self._guard(stop)
                 press_ctrl_v()
@@ -392,12 +395,12 @@ class WhatsAppDesktop:
                     self._sleep(stop, 0.8, 1.4)
                 self._guard(stop)
                 press_enter()
-                size_mb = Path(file_path).stat().st_size / 1_048_576
+                size_mb = sum(Path(f).stat().st_size for f in files) / 1_048_576
                 self._sleep(stop, min(20.0, 2.0 + size_mb / 2))  # yükleme başlasın
 
             # 2) Mesaj (dosyadan sonra)
             if text and not as_caption:
-                if file_path:
+                if files:
                     self._sleep(stop, 1.0, 2.0)
                 set_clipboard_text(text)
                 self._sleep(stop, 0.4, 0.8)
@@ -412,7 +415,9 @@ class WhatsAppDesktop:
         except Exception as e:
             return False, str(e)[:160]
         what = ("dosya + açıklama" if as_caption else
-                "dosya + mesaj" if (text and file_path) else "dosya" if file_path else "mesaj")
+                "dosya + mesaj" if (text and files) else "dosya" if files else "mesaj")
+        if len(files) > 1:
+            what = what.replace("dosya", f"{len(files)} dosya", 1)
         return True, what
 
     def alive(self) -> bool:
