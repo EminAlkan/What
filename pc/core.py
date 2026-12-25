@@ -35,6 +35,8 @@ class Contact:
     file_ref: str         # Excel'deki belge yolu / adı
     valid: bool = True    # numara geçerli mi
     raw_phone: str = ""
+    email: str = ""       # e-posta adresi (e-posta kanalı için)
+    subject: str = ""     # kişiye özel e-posta konusu
 
 
 @dataclass
@@ -62,6 +64,14 @@ class Settings:
     theme: str = "light"          # "light" / "dark" / "system"
     recent: list = field(default_factory=list)   # son açılan Excel dosyaları
     match_by_name: bool = False   # dosyayı kişinin adından bul ("Ahmet Yılmaz.pdf")
+    channel: str = "whatsapp"     # "whatsapp" / "email"
+    email_subject: str = ""       # ortak e-posta konusu
+    smtp_host: str = ""
+    smtp_port: int = 465
+    smtp_security: str = "ssl"    # "ssl" / "starttls"
+    smtp_user: str = ""
+    smtp_pass: str = ""           # Windows'ta şifreli saklanır
+    smtp_name: str = ""           # gönderen adı
 
 
 # ----------------------------------------------------------------- metin yardımcıları
@@ -84,6 +94,10 @@ def classify(header: str) -> str | None:
     h = normalize(header)
     if not h:
         return None
+    if "eposta" in h or "email" in h or h in ("mail", "mailadresi") or h.endswith("mail"):
+        return "email"
+    if h.startswith("konu") or h == "baslik":
+        return "subject"
     if (any(w in h for w in ("belge", "resim", "dosya", "gorsel", "foto")) or h.startswith("ek")) and "mesaj" not in h:
         return "file"
     if "mesaj" in h or h.startswith("not") or h == "aciklama":
@@ -155,6 +169,24 @@ def normalize_phone(raw: str, cc: str = "90") -> str:
     return d
 
 
+EMAIL_RE = re.compile(r"^[^@\s;,]+@[^@\s;,]+\.[^@\s;,]{2,}$")
+
+
+def ok_for(c: "Contact", channel: str) -> bool:
+    """Kişi bu kanaldan gönderime uygun mu (geçerli numara / e-posta)?"""
+    if channel == "email":
+        return bool(c.email and EMAIL_RE.match(c.email))
+    return c.valid
+
+
+def sent_key(c: "Contact", channel: str) -> str:
+    return ("mail:" + c.email.lower()) if channel == "email" else c.phone
+
+
+def subject_for(c: "Contact", s: "Settings") -> str:
+    return render(c.subject or s.email_subject or "", c.name)
+
+
 _SPIN = re.compile(r"\{([^{}]*\|[^{}]*)\}")
 
 
@@ -222,7 +254,7 @@ def parse_contacts(rows: list[list], cc: str = "90") -> tuple[list[Contact], lis
             kinds.setdefault(k, []).append(i)
 
     cols: dict[str, int] = {}
-    for k in ("name", "phone"):
+    for k in ("name", "phone", "email", "subject"):
         if kinds.get(k):
             cols[k] = kinds[k][0]
     for k, content_key, flag_key in (("msg", "message", "flag_msg"), ("file", "file", "flag_file")):
@@ -230,8 +262,8 @@ def parse_contacts(rows: list[list], cc: str = "90") -> tuple[list[Contact], lis
             key = flag_key if _is_flag_column(header[i], column(i)) else content_key
             cols.setdefault(key, i)
 
-    if "phone" not in cols:
-        return [], ['"Telefon" / "Numara" sütunu bulunamadı. İlk satırda başlıklar olmalı.']
+    if "phone" not in cols and "email" not in cols:
+        return [], ['"Telefon" ya da "E-posta" sütunu bulunamadı. İlk satırda başlıklar olmalı.']
     if "name" not in cols:
         warnings.append('"Ad" sütunu bulunamadı; {ad} boş kalacak.')
 
@@ -245,17 +277,20 @@ def parse_contacts(rows: list[list], cc: str = "90") -> tuple[list[Contact], lis
     seen: set[str] = set()
     for idx, r in enumerate(data, start=2):
         raw_phone = get(r, "phone")
-        if not raw_phone:
+        email = get(r, "email").strip()
+        if not raw_phone and not email:
             continue
-        phone = normalize_phone(raw_phone, cc)
+        phone = normalize_phone(raw_phone, cc) if raw_phone else ""
         valid = len(phone) >= 11 and (not phone.startswith("90") or len(phone) == 12)
         if valid and phone in seen:
             warnings.append(f"Satır {idx}: {phone} listede tekrar ediyor, atlandı.")
             continue
         if valid:
             seen.add(phone)
-        else:
+        elif raw_phone:
             warnings.append(f'Satır {idx}: geçersiz numara "{raw_phone}".')
+        if email and not EMAIL_RE.match(email):
+            warnings.append(f'Satır {idx}: geçersiz e-posta "{email}".')
         message = get(r, "message")
         file_ref = get(r, "file")
         personal_msg = is_checked(get(r, "flag_msg", raw=True)) if "flag_msg" in cols else bool(message)
@@ -264,7 +299,7 @@ def parse_contacts(rows: list[list], cc: str = "90") -> tuple[list[Contact], lis
             row=idx, name=get(r, "name"), phone=phone,
             personal_msg=personal_msg, message=message,
             personal_file=personal_file, file_ref=file_ref,
-            valid=valid, raw_phone=raw_phone,
+            valid=valid, raw_phone=raw_phone, email=email, subject=get(r, "subject"),
         ))
     return out, warnings
 
@@ -373,6 +408,8 @@ def plan_for(c: Contact, s: Settings) -> tuple[str, list[str], str]:
     text = render(template, c.name)
     files: list[str] = []
     note = ""
+    if s.channel == "email" and not ok_for(c, "email"):
+        return text, [], "E-posta adresi yok ya da geçersiz"
     if s.mode == "file":
         if c.personal_file and c.file_ref:
             files, missing = resolve_files(c.file_ref, s.folder, s.excel_path)
@@ -435,13 +472,14 @@ class Store:
     def is_sent(self, phone: str) -> bool:
         return phone in self.state["sent"]
 
-    def mark_sent(self, phone: str):
+    def mark_sent(self, phone: str, count_daily: bool = True):
         if phone not in self.state["sent"]:
             self.state["sent"].append(phone)
         today = date.today().isoformat()
         if self.state.get("day") != today:
             self.state["day"], self.state["day_count"] = today, 0
-        self.state["day_count"] += 1
+        if count_daily:
+            self.state["day_count"] += 1
         self._save_state()
 
     def today_count(self) -> int:
@@ -453,6 +491,8 @@ class Store:
 
 
 def report_path(excel_path: str) -> Path:
+    if not excel_path:
+        return app_dir() / "rapor.csv"
     p = Path(excel_path)
     return p.with_name(p.stem + "_rapor.csv")
 
@@ -482,6 +522,8 @@ def estimate_seconds(n: int, s: Settings) -> int:
     """n kişilik gönderimin yaklaşık süresi (bekleme + gönderim + molalar)."""
     if n <= 0:
         return 0
+    if s.channel == "email":
+        return n * 7
     per_send = 14 if s.method == "web" else 10
     avg_wait = (s.min_delay + s.max_delay) / 2
     total = n * per_send + max(0, n - 1) * avg_wait
@@ -529,6 +571,7 @@ class CampaignStore:
             "message": s.common_message,
             "file": s.common_file if s.mode == "file" else "",
             "method": s.method,
+            "channel": s.channel,
             "total": len(contacts),
             "ok": 0, "error": 0, "skip": 0,
             "stopped": False,
@@ -633,3 +676,54 @@ class TemplateStore:
     def delete(self, tid: str):
         self.items = [t for t in self.items if t["id"] != tid]
         self.save()
+
+
+# ----------------------------------------------------------------- şifre saklama
+
+def protect(secret: str) -> str:
+    """Şifreyi Windows kullanıcı hesabına bağlı olarak şifreler (DPAPI)."""
+    import base64
+    if not secret:
+        return ""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class BLOB(ctypes.Structure):
+                _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+            data = secret.encode("utf-8")
+            inp = BLOB(len(data), ctypes.cast(ctypes.create_string_buffer(data, len(data)), ctypes.POINTER(ctypes.c_char)))
+            out = BLOB()
+            if ctypes.windll.crypt32.CryptProtectData(ctypes.byref(inp), None, None, None, None, 0, ctypes.byref(out)):
+                raw = ctypes.string_at(out.pbData, out.cbData)
+                ctypes.windll.kernel32.LocalFree(out.pbData)
+                return "dpapi:" + base64.b64encode(raw).decode()
+        except Exception:
+            pass
+    return "b64:" + base64.b64encode(secret.encode("utf-8")).decode()
+
+
+def unprotect(stored: str) -> str:
+    import base64
+    if not stored:
+        return ""
+    try:
+        if stored.startswith("b64:"):
+            return base64.b64decode(stored[4:]).decode("utf-8")
+        if stored.startswith("dpapi:") and sys.platform == "win32":
+            import ctypes
+            from ctypes import wintypes
+
+            class BLOB(ctypes.Structure):
+                _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+            raw = base64.b64decode(stored[6:])
+            inp = BLOB(len(raw), ctypes.cast(ctypes.create_string_buffer(raw, len(raw)), ctypes.POINTER(ctypes.c_char)))
+            out = BLOB()
+            if ctypes.windll.crypt32.CryptUnprotectData(ctypes.byref(inp), None, None, None, None, 0, ctypes.byref(out)):
+                val = ctypes.string_at(out.pbData, out.cbData).decode("utf-8")
+                ctypes.windll.kernel32.LocalFree(out.pbData)
+                return val
+    except Exception:
+        pass
+    return ""

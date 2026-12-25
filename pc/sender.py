@@ -19,7 +19,7 @@ from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from core import Contact, Settings, StopRequested, Store, append_report, app_dir, plan_for
+from core import Contact, Settings, StopRequested, Store, append_report, app_dir, plan_for, sent_key
 
 MEDIA_EXT = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".mp4", ".3gp", ".mov", ".m4v"}
 
@@ -501,6 +501,8 @@ def run_campaign(s: Settings, contacts: list[Contact], store: Store, wa, stop, u
                 wa.hide()
                 ui.log("Tarayıcı arka plana alındı. Gönderim sürerken bilgisayarı kullanabilirsiniz.")
             ui.hint("Arka planda çalışıyor: bilgisayarı kullanabilirsiniz", "ok")
+        elif s.channel == "email":
+            ui.hint("Arka planda gönderiliyor: bilgisayarı kullanabilirsiniz", "ok")
         else:
             ui.hint("Arada bilgisayarı kullanabilirsiniz", "ok")
         for c in contacts:
@@ -511,11 +513,12 @@ def run_campaign(s: Settings, contacts: list[Contact], store: Store, wa, stop, u
             if wait:
                 ui.log(f"🌙 Gönderim saati dışında. {s.hour_start}'e kadar bekleniyor.")
                 sleep_countdown(wait, "Gönderim saati bekleniyor", stop, ui, pause)
-            if store.today_count() >= s.daily_limit:
+            if s.channel != "email" and store.today_count() >= s.daily_limit:
                 ui.log(f"⛔ Günlük limit ({s.daily_limit}) doldu. Yarın kalanlar seçili olarak devam edebilirsiniz.")
                 break
 
-            label = c.name or c.phone
+            addr = c.email if s.channel == "email" else c.phone
+            label = c.name or addr
             ui.progress(f"{i + 1} / {total}  •  {label}", i / max(total, 1))
 
             text, files, note = plan_for(c, s)
@@ -523,23 +526,26 @@ def run_campaign(s: Settings, contacts: list[Contact], store: Store, wa, stop, u
                 append_report(s.excel_path, c, False, note)
                 stats["skip"] += 1
                 ui.status(c, "skip", note)
-                ui.log(f"⚠ {label} ({c.phone}) atlandı — {note}")
+                ui.log(f"⚠ {label} ({addr}) atlandı — {note}")
                 continue
 
             ui.status(c, "sending", "Gönderiliyor…")
-            ok, info = wa.send(c.phone, text, files, stop, caption=s.caption)
+            if hasattr(wa, "send_to_contact"):
+                ok, info = wa.send_to_contact(c, text, files, stop, s)
+            else:
+                ok, info = wa.send(c.phone, text, files, stop, caption=s.caption)
             append_report(s.excel_path, c, ok, info)
             if ok:
-                store.mark_sent(c.phone)
+                store.mark_sent(sent_key(c, s.channel), count_daily=s.channel != "email")
                 stats["ok"] += 1
                 fails = 0
                 ui.status(c, "ok", "Gönderildi" + (f" ({info})" if info else ""))
-                ui.log(f"✅ {label} ({c.phone})" + (f" — {info}" if info else ""))
+                ui.log(f"✅ {label} ({addr})" + (f" — {info}" if info else ""))
             else:
                 fails += 1
                 stats["error"] += 1
                 ui.status(c, "error", info)
-                ui.log(f"❌ {label} ({c.phone}) — {info}")
+                ui.log(f"❌ {label} ({addr}) — {info}")
                 if fails >= 3:
                     ui.log(f"⛔ Art arda 3 hata. Güvenlik için durduruldu. {wa.name} penceresini kontrol edin.")
                     break
@@ -548,6 +554,9 @@ def run_campaign(s: Settings, contacts: list[Contact], store: Store, wa, stop, u
 
             if i == total - 1:
                 break
+            if s.channel == "email":
+                sleep_countdown(random.randint(2, 6), "Sonraki e-posta", stop, ui, pause)
+                continue
             if s.break_every > 0 and attempts % s.break_every == 0:
                 sec = random.randint(min(s.break_min, s.break_max) * 60, max(s.break_min, s.break_max) * 60)
                 ui.log(f"☕ Mola: {sec // 60} dk")
@@ -568,4 +577,6 @@ def run_campaign(s: Settings, contacts: list[Contact], store: Store, wa, stop, u
     finally:
         ui.countdown("")
         ui.hint("", "info")
+        if hasattr(wa, "send_to_contact"):
+            wa.quit()   # e-posta bağlantısını kapat
         ui.summary(stats)

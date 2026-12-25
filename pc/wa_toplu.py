@@ -23,8 +23,8 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from PIL import Image
 
-from core import (CampaignStore, Contact, Settings, Store, TemplateStore, load_contacts,
-                  resource_path)
+from core import (CampaignStore, Contact, Settings, Store, TemplateStore, load_contacts, ok_for,
+                  resource_path, sent_key)
 from ui_theme import C, SIDE, F, Toast, style_tree
 
 try:
@@ -315,8 +315,13 @@ class App(ctk.CTk, DND_BASE):
     def set_contacts(self, contacts: list[Contact], name: str, check_all: bool = False):
         self.contacts = contacts
         self.list_name = name
-        self.checked = {c.row for c in contacts if c.valid and (check_all or not self.store.is_sent(c.phone))}
+        self.recheck(check_all)
         self.pages["send"].on_contacts()
+
+    def recheck(self, check_all: bool = False):
+        ch = self.s.channel
+        self.checked = {c.row for c in self.contacts
+                        if ok_for(c, ch) and (check_all or not self.store.is_sent(sent_key(c, ch)))}
 
     def _on_drop(self, event):
         try:
@@ -346,6 +351,9 @@ class App(ctk.CTk, DND_BASE):
         return self.wa
 
     def get_sender(self):
+        if self.s.channel == "email":
+            from mailer import EmailSender
+            return EmailSender(self.ui.log, self.s)
         if self.s.method == "web":
             return self._get_wa()
         from desktop import WhatsAppDesktop
@@ -376,7 +384,7 @@ class App(ctk.CTk, DND_BASE):
         self.pages["live"].begin(contacts, s)
         self.run_bg(lambda: run_campaign(s, contacts, self.store, sender, self.stop, self.ui, self.pause))
         self.show("live")
-        if s.method == "desktop":
+        if s.channel == "whatsapp" and s.method == "desktop":
             self.show_panel()
 
     def stop_now(self):
@@ -399,6 +407,9 @@ class App(ctk.CTk, DND_BASE):
             self.toast.show("Yeniden gönderilecek kişi yok", "warn")
             return
         label = "hatalılar" if statuses == {"error"} else "tekrar"
+        send = self.pages["send"]
+        send.v_channel.set("E-posta" if camp.get("channel") == "email" else "WhatsApp")
+        send.channel_changed()
         self.set_contacts(contacts, f"{camp['list_name']} ({label})", check_all=True)
         if camp.get("message"):
             self.pages["send"].set_message(camp["message"])
@@ -520,6 +531,16 @@ def selftest(args: list[str]) -> int:
         core._IDX["key"] = None
         assert core.files_by_name(contacts[0], str(d), ""), "isimden bulunamadı"
         assert core.files_by_name(contacts[1], str(d), ""), "Ayşe Demir -> ayse_demir bulunamadı"
+        # e-posta: mesaj oluşturma, şifre koruma (DPAPI)
+        import mailer
+        assert core.unprotect(core.protect("şifre 123")) == "şifre 123"
+        assert core.protect("x").startswith("dpapi:"), core.protect("x")[:8]
+        assert contacts[0].email == "ahmet@ornek.com", contacts[0].email
+        es = Settings(channel="email", smtp_user="okul@ornek.com", smtp_name="Okul", email_subject="Sonuç {ad}")
+        m = mailer.build_message(es, contacts[0], "Merhaba", [str(d / "karne.pdf")])
+        assert m["To"].addresses[0].addr_spec == "ahmet@ornek.com" and "Ahmet" in str(m["Subject"])
+        assert [p.get_filename() for p in m.iter_attachments()] == ["karne.pdf"]
+        assert not core.ok_for(contacts[3], "email") or contacts[3].email
         import desktop
         desktop.set_clipboard_text("Merhaba 😀\nikinci satır")
         got = desktop.get_clipboard_text()
@@ -614,9 +635,31 @@ def screenshot(args: list[str]) -> int:
 
     def s_panel():
         shot("09_gonderim_paneli.png")
+        app.panel.destroy()
+        app.show("send")
+        send.v_channel.set("E-posta")
+        send.e_subject.delete(0, "end")
+        send.e_subject.insert(0, "Sınav sonucunuz – {ad}")
+        send.channel_changed()
+        send.set_message("Sayın {ad},\n\nSınav sonuç belgeniz ektedir.\n\nOkul Müdürlüğü")
+
+    def s_mail():
+        shot("10_eposta.png")
+        st = app.pages["settings"]
+        app.show("settings")
+        st.v["smtp_user"].set("okul@gmail.com")
+        st.smtp_preset("smtp.gmail.com", 465, "ssl")
+        st.v["smtp_name"].set("Okul Müdürlüğü")
+        try:
+            st.wrap._parent_canvas.yview_moveto(0.55)
+        except Exception:
+            pass
+
+    def s_mailset():
+        shot("11_eposta_ayarlari.png")
         app.destroy()
 
-    steps = [s_empty, s_loaded, s_table, s_live, s_camps, s_tpl, s_set, s_dark, s_panel]
+    steps = [s_empty, s_loaded, s_table, s_live, s_camps, s_tpl, s_set, s_dark, s_panel, s_mail, s_mailset]
 
     def run(i=0):
         try:

@@ -14,8 +14,8 @@ import tkinter as tk
 import customtkinter as ctk
 from PIL import Image
 
-from core import (Contact, app_dir, estimate_seconds, fmt_duration, plan_for, report_path,
-                  resource_path)
+from core import (Contact, app_dir, estimate_seconds, fmt_duration, ok_for, plan_for, report_path,
+                  resource_path, sent_key, subject_for, unprotect, protect)
 from ui_theme import (C, F, Card, Chip, Ring, StatTile, cur, danger_button, ghost_button, pill_button,
                       primary_button, section_title, tree_tags)
 
@@ -87,9 +87,16 @@ class SendPage(ctk.CTkFrame):
         s = app.s
 
         _t, _s, right = page_header(self, "Yeni Gönderim", "Excel listesini seçin, mesajı yazın ve başlatın.")
+        chrow = ctk.CTkFrame(right, fg_color="transparent")
+        chrow.pack(anchor="e")
+        ctk.CTkLabel(chrow, text="Kanal", font=F(12, True), text_color=C["muted"]).pack(side="left", padx=(0, 8))
+        self.v_channel = tk.StringVar(value="E-posta" if s.channel == "email" else "WhatsApp")
+        ctk.CTkSegmentedButton(chrow, values=["WhatsApp", "E-posta"], variable=self.v_channel, font=F(13, True),
+                               height=34, selected_color=C["accent"], selected_hover_color=C["accent_hover"],
+                               command=lambda v: self.channel_changed()).pack(side="left")
         self.l_drop_hint = ctk.CTkLabel(right, text="İpucu: Excel'i pencereye sürükleyip bırakabilirsiniz",
-                                        font=F(12), text_color=C["muted"])
-        self.l_drop_hint.pack()
+                                        font=F(11), text_color=C["muted"])
+        self.l_drop_hint.pack(anchor="e", pady=(4, 0))
 
         body = ctk.CTkFrame(self, fg_color="transparent")
         body.pack(fill="both", expand=True, padx=20, pady=(0, 20))
@@ -195,6 +202,14 @@ class SendPage(ctk.CTkFrame):
                       fg_color="transparent", hover_color=C["card2"], text_color=C["accent_text"],
                       command=self.save_template).pack(side="right", padx=(0, 6))
 
+        self.e_subject = ctk.CTkEntry(c2, placeholder_text="E-posta konusu (ör. Sınav sonucunuz, {ad})", height=36,
+                                      corner_radius=10, fg_color=C["card2"], border_color=C["border"],
+                                      text_color=C["text"], font=F(13))
+        if s.email_subject:
+            self.e_subject.insert(0, s.email_subject)
+        self.e_subject.bind("<KeyRelease>", lambda e: self.refresh_all())
+        self.subject_anchor = ctk.CTkFrame(c2, fg_color="transparent", height=1)
+        self.subject_anchor.pack(fill="x")
         self.t_msg = ctk.CTkTextbox(c2, height=150, wrap="word", font=F(14), fg_color=C["card2"],
                                     border_width=1, border_color=C["border"], text_color=C["text"],
                                     corner_radius=10)
@@ -327,6 +342,8 @@ class SendPage(ctk.CTkFrame):
         ctk.CTkLabel(self.start_box, text="Kısayol: Ctrl+Enter", font=F(11), text_color=C["muted"]).pack(pady=(0, 10))
 
         self._files_changed(initial=True)
+        if s.channel == "email":
+            self.e_subject.pack(fill="x", padx=20, pady=(0, 8), after=self.subject_anchor)
         self.on_common_file()
         self.refresh_templates()
         self.on_contacts()
@@ -347,6 +364,21 @@ class SendPage(ctk.CTkFrame):
         self.app.store.save_settings(s)
         self.refresh_summary()
 
+    def channel_changed(self):
+        self.collect()
+        self.app.store.save_settings(self.app.s)
+        email = self.app.s.channel == "email"
+        if email:
+            self.e_subject.pack(fill="x", padx=20, pady=(0, 8), after=self.subject_anchor)
+        else:
+            self.e_subject.pack_forget()
+        self.app.recheck()
+        self.fill_table()
+        self.refresh_counts()
+        self.refresh_all()
+        if email and not (self.app.s.smtp_user and self.app.s.smtp_pass):
+            self.app.toast.show("E-posta için önce Ayarlar > E-posta bölümünü doldurun", "warn", ms=4000)
+
     def collect(self):
         s = self.app.s
         s.common_message = fix_text(self.t_msg.get("1.0", "end")).strip()
@@ -354,6 +386,8 @@ class SendPage(ctk.CTkFrame):
         s.mode = "file" if self.v_files.get() else "text"
         s.caption = bool(self.v_caption.get())
         s.match_by_name = bool(self.v_byname.get())
+        s.channel = "email" if self.v_channel.get() == "E-posta" else "whatsapp"
+        s.email_subject = fix_text(self.e_subject.get()).strip()
         return s
 
     def on_show(self):
@@ -428,8 +462,9 @@ class SendPage(ctk.CTkFrame):
         self.ch_sel.set(f"{len(app.checked)} / {len(cs)} seçili")
         self.ch_pm.set(f"{sum(c.personal_msg for c in cs)} özel mesaj")
         self.ch_pf.set(f"{sum(c.personal_file for c in cs)} özel dosya")
-        bad = sum(not c.valid for c in cs)
-        sent = sum(1 for c in cs if c.valid and app.store.is_sent(c.phone))
+        ch = app.s.channel
+        bad = sum(not ok_for(c, ch) for c in cs)
+        sent = sum(1 for c in cs if ok_for(c, ch) and app.store.is_sent(sent_key(c, ch)))
         pm = sum(c.personal_msg for c in cs)
         pf = sum(c.personal_file for c in cs)
         for ch in (self.ch_pm, self.ch_pf, self.ch_bad, self.ch_sent):
@@ -439,10 +474,10 @@ class SendPage(ctk.CTkFrame):
                 ch.pack(side="left", padx=(0, 6))
             else:
                 ch.pack_forget()
-        self.ch_bad.set(f"{bad} geçersiz")
+        self.ch_bad.set(f"{bad} e-postasız" if ch == "email" else f"{bad} geçersiz")
         self.ch_sent.set(f"{sent} gönderilmiş")
         self.b_table.configure(text=("▴  Tabloyu gizle" if self.table_open else f"▾  Kişileri gör ve seç ({len(cs)})"))
-        valid = sum(c.valid for c in cs)
+        valid = sum(ok_for(c, ch) for c in cs)
         self.v_all.set(valid > 0 and len(app.checked) == valid)
 
     def toggle_table(self):
@@ -462,18 +497,19 @@ class SendPage(ctk.CTkFrame):
         self.tree.delete(*self.tree.get_children())
         tree_tags(self.tree)
         for i, c in enumerate(app.contacts):
-            if q and q not in c.name.lower() and q not in c.phone:
+            if q and q not in c.name.lower() and q not in c.phone and q not in c.email.lower():
                 continue
             note, tag = "", ""
-            if not c.valid:
-                note, tag = "Geçersiz numara", "off"
-            elif app.store.is_sent(c.phone):
+            ch = app.s.channel
+            if not ok_for(c, ch):
+                note, tag = ("E-posta yok" if ch == "email" else "Geçersiz numara"), "off"
+            elif app.store.is_sent(sent_key(c, ch)):
                 note, tag = "Daha önce gönderildi", "off"
             elif c.personal_file and c.file_ref:
                 note = tk_safe(Path(c.file_ref.replace("\\", "/")).name)
             self.tree.insert("", "end", iid=str(c.row), values=(
                 CHECK_ON if c.row in app.checked else CHECK_OFF, tk_safe(c.name),
-                "+" + c.phone if c.valid else c.raw_phone,
+                (c.email or "-") if ch == "email" else ("+" + c.phone if c.valid else c.raw_phone),
                 "Özel" if c.personal_msg else "Ortak", "Özel" if c.personal_file else "Ortak", note,
             ), tags=tuple(t for t in (tag, "odd" if i % 2 else "") if t))
 
@@ -495,7 +531,7 @@ class SendPage(ctk.CTkFrame):
     def toggle_row(self, row: int):
         app = self.app
         c = next((x for x in app.contacts if x.row == row), None)
-        if not c or not c.valid or app.busy():
+        if not c or not ok_for(c, app.s.channel) or app.busy():
             return
         if row in app.checked:
             app.checked.discard(row)
@@ -507,7 +543,7 @@ class SendPage(ctk.CTkFrame):
 
     def toggle_all(self):
         app = self.app
-        app.checked = {c.row for c in app.contacts if c.valid} if self.v_all.get() else set()
+        app.checked = {c.row for c in app.contacts if ok_for(c, app.s.channel)} if self.v_all.get() else set()
         self.fill_table()
         self.refresh_counts()
         self.refresh_summary()
@@ -630,7 +666,9 @@ class SendPage(ctk.CTkFrame):
         initial = (c.name.strip()[:1] or "?").upper()
         self.l_avatar.configure(text=tk_safe(initial))
         self.l_to.configure(text=tk_safe(c.name or "-"))
-        self.l_to2.configure(text=(f"+{c.phone}" if c.valid else f"{c.raw_phone} (geçersiz)") +
+        addr = (c.email or "e-posta yok") if s.channel == "email" else \
+            (f"+{c.phone}" if c.valid else f"{c.raw_phone} (geçersiz)")
+        self.l_to2.configure(text=addr +
                              f"    •    {self.preview_index + 1} / {len(cs)}")
         text, files, note = plan_for(c, s)
         if files:
@@ -662,7 +700,9 @@ class SendPage(ctk.CTkFrame):
             notes.append("⚠  " + note)
         if cap:
             notes.append("Mesaj, dosyanın altına açıklama olarak eklenecek.")
-        if c.valid and app.store.is_sent(c.phone):
+        if s.channel == "email":
+            notes.insert(0, "Konu: " + (subject_for(c, s) or "(konu yok)"))
+        if ok_for(c, s.channel) and app.store.is_sent(sent_key(c, s.channel)):
             notes.append("Bu kişiye daha önce gönderildi.")
         self.pv_note.configure(text=tk_safe("\n".join(notes)))
 
@@ -680,7 +720,8 @@ class SendPage(ctk.CTkFrame):
         self.sum_rows["pm"].configure(text=str(sum(1 for c in ch if c.personal_msg and c.message)))
         self.sum_rows["file"].configure(text=str(sum(1 for p in plans if p[1] and not p[2])))
         self.sum_rows["eta"].configure(text=("~ " + fmt_duration(estimate_seconds(ok_n, s))) if ok_n else "—")
-        self.sum_rows["method"].configure(text="WhatsApp Web" if s.method == "web" else "WhatsApp Masaüstü")
+        self.sum_rows["method"].configure(text=("E-posta" if s.channel == "email" else
+                                                "WhatsApp Web" if s.method == "web" else "WhatsApp Masaüstü"))
         if problems:
             self.l_problem.configure(text=f"⚠  {problems} kişide sorun var, atlanacak (önizlemeden bakın)")
             self.l_problem.pack(fill="x", padx=14, pady=(12, 0), ipady=6, before=self.b_start)
@@ -702,11 +743,22 @@ class SendPage(ctk.CTkFrame):
         if s.mode == "file" and s.common_file and not Path(s.common_file).is_file():
             messagebox.showwarning(TITLE, f"Ortak dosya bulunamadı:\n{s.common_file}")
             return
+        if s.channel == "email" and not (s.smtp_host and s.smtp_user and s.smtp_pass):
+            messagebox.showwarning(TITLE, "E-posta göndermek için Ayarlar > E-posta bölümünde gönderen hesabı girin.")
+            app.show("settings")
+            return
         plans = [plan_for(c, s) for c in ch]
         problems = sum(1 for p in plans if p[2])
         msg = (f"{len(ch)} kişiye gönderilecek  (tahmini {fmt_duration(estimate_seconds(len(ch) - problems, s))}).\n")
         if problems:
             msg += f"\n⚠  {problems} kişide sorun var (dosya bulunamadı / içerik yok), bunlar atlanacak.\n"
+        if s.channel == "email":
+            msg += (f"\nGönderen: {s.smtp_user}\nKonu: {s.email_subject or '(kişiye özel / boş)'}\n\n"
+                    "E-postalar tamamen arka planda gönderilir; bilgisayarı kullanabilirsiniz.")
+            if not messagebox.askyesno(TITLE, msg + "\n\nBaşlasın mı?"):
+                return
+            app.start_campaign(ch)
+            return
         msg += f"\nBugün gönderilen: {app.store.today_count()} / {s.daily_limit}\n\n"
         if s.method == "web":
             msg += "WhatsApp Web arka planda çalışır; bilgisayarı kullanabilirsiniz."
@@ -770,7 +822,7 @@ class LivePage(ctk.CTkFrame):
         self.list_card = Card(self)
         self.list_card.pack(fill="both", expand=True, padx=28, pady=(0, 24))
         tf, self.tree = make_tree(self.list_card, (
-            ("ad", "Adı Soyadı", 220, "w", True), ("tel", "Numara", 150, "w", False),
+            ("ad", "Adı Soyadı", 220, "w", True), ("tel", "Numara / E-posta", 190, "w", False),
             ("durum", "Durum", 320, "w", True), ("saat", "Saat", 90, "center", False)), heights=10)
         self.tree_frame = tf
         tf.pack(fill="both", expand=True, padx=12, pady=12)
@@ -787,13 +839,14 @@ class LivePage(ctk.CTkFrame):
         self.counts = {"ok": 0, "error": 0, "skip": 0}
         self.finished = False
         self.l_title.configure(text="Gönderim sürüyor")
-        method = "WhatsApp Web" if s.method == "web" else "WhatsApp Masaüstü"
+        method = "E-posta" if s.channel == "email" else ("WhatsApp Web" if s.method == "web" else "WhatsApp Masaüstü")
         self.l_sub.configure(text=f"{tk_safe(self.app.list_name)}  •  {method}  •  başlangıç "
                                   f"{datetime.now():%H:%M}")
         self.tree.delete(*self.tree.get_children())
         tree_tags(self.tree)
         for i, c in enumerate(contacts):
-            self.tree.insert("", "end", iid=str(c.row), values=(tk_safe(c.name), "+" + c.phone, "Sırada", ""),
+            addr = c.email if s.channel == "email" else "+" + c.phone
+            self.tree.insert("", "end", iid=str(c.row), values=(tk_safe(c.name), addr, "Sırada", ""),
                              tags=("odd",) if i % 2 else ())
         self.t_log.configure(state="normal")
         self.t_log.delete("1.0", "end")
@@ -1029,7 +1082,8 @@ class CampaignsPage(ctk.CTkFrame):
             d = datetime.fromisoformat(c["started"]).strftime("%d.%m.%Y %H:%M")
         except Exception:
             d = ""
-        method = "WhatsApp Web" if c.get("method") == "web" else "WhatsApp Masaüstü"
+        method = "E-posta" if c.get("channel") == "email" else \
+            ("WhatsApp Web" if c.get("method") == "web" else "WhatsApp Masaüstü")
         state = "durduruldu" if c.get("stopped") else ("tamamlandı" if c.get("finished") else "yarım kaldı")
         self.d_title.configure(text=tk_safe(c["list_name"]))
         self.d_sub.configure(text=f"{d}  •  {method}  •  {c['total']} kişi  •  {state}")
@@ -1289,7 +1343,49 @@ class SettingsPage(ctk.CTkFrame):
         ghost_button(ff, "Seç…", self.pick_folder, width=70, height=32).pack(side="left", padx=8)
         entry(e, "country_code", "Ülke kodu", "Türkiye: 90", 1, 0)
 
-        f = card(2, 1, "Görünüm ve kayıtlar")
+        g = card(2, 1, "E-posta (gönderen hesap)",
+                 "E-postalar bu hesaptan gider. Gmail / Outlook için normal şifre değil, 'uygulama şifresi' "
+                 "gerekir: Google Hesabı > Güvenlik > 2 Adımlı Doğrulama > Uygulama şifreleri.")
+        pr2 = ctk.CTkFrame(g, fg_color="transparent")
+        pr2.grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 8))
+        from mailer import PRESETS
+        for name, (host, port, sec) in PRESETS.items():
+            pill_button(pr2, name, lambda h=host, p=port, sc=sec: self.smtp_preset(h, p, sc), "accent").pack(
+                side="left", padx=(0, 6))
+
+        def wide(parent, key, label, row, show=None, placeholder=""):
+            ctk.CTkLabel(parent, text=label, font=F(13), text_color=C["text"]).grid(row=row, column=0, sticky="w", pady=5)
+            self.v[key] = tk.StringVar()
+            e = ctk.CTkEntry(parent, textvariable=self.v[key], width=300, height=32, corner_radius=8, show=show,
+                             placeholder_text=placeholder, fg_color=C["card2"], border_color=C["border"],
+                             text_color=C["text"])
+            e.grid(row=row, column=1, columnspan=3, sticky="w", padx=(8, 0))
+            return e
+
+        e_user = wide(g, "smtp_user", "E-posta adresi", 1, placeholder="ornek@gmail.com")
+        e_user.bind("<FocusOut>", lambda ev: self._auto_preset())
+        self.e_pass = ctk.CTkEntry(g, width=300, height=32, corner_radius=8, show="•", fg_color=C["card2"],
+                                   border_color=C["border"], text_color=C["text"])
+        ctk.CTkLabel(g, text="Uygulama şifresi", font=F(13), text_color=C["text"]).grid(row=2, column=0, sticky="w", pady=5)
+        self.e_pass.grid(row=2, column=1, columnspan=3, sticky="w", padx=(8, 0))
+        wide(g, "smtp_name", "Gönderen adı", 3, placeholder="ör. Okul Müdürlüğü")
+        wide(g, "smtp_host", "SMTP sunucusu", 4, placeholder="smtp.gmail.com")
+        ctk.CTkLabel(g, text="Port / güvenlik", font=F(13), text_color=C["text"]).grid(row=5, column=0, sticky="w", pady=5)
+        pf = ctk.CTkFrame(g, fg_color="transparent")
+        pf.grid(row=5, column=1, columnspan=3, sticky="w", padx=(8, 0))
+        self.v["smtp_port"] = tk.StringVar()
+        ctk.CTkEntry(pf, textvariable=self.v["smtp_port"], width=70, height=32, justify="center", corner_radius=8,
+                     fg_color=C["card2"], border_color=C["border"], text_color=C["text"]).pack(side="left")
+        self.v_sec = tk.StringVar(value="SSL")
+        ctk.CTkSegmentedButton(pf, values=["SSL", "STARTTLS"], variable=self.v_sec, font=F(12),
+                               selected_color=C["accent"], selected_hover_color=C["accent_hover"]).pack(side="left", padx=8)
+        tf = ctk.CTkFrame(g, fg_color="transparent")
+        tf.grid(row=6, column=0, columnspan=4, sticky="w", pady=(10, 0))
+        ghost_button(tf, "Bağlantıyı test et", self.smtp_test, width=170, height=34).pack(side="left")
+        self.l_smtp = ctk.CTkLabel(tf, text="", font=F(12, True), text_color=C["muted"], wraplength=380, justify="left")
+        self.l_smtp.pack(side="left", padx=10)
+
+        f = card(3, 0, "Görünüm ve kayıtlar")
         self.v_theme = tk.StringVar()
         tr = ctk.CTkFrame(f, fg_color="transparent")
         tr.grid(row=0, column=0, sticky="w")
@@ -1314,8 +1410,38 @@ class SettingsPage(ctk.CTkFrame):
             c.grid_configure(row=i // cols, column=i % cols)
         self.wrap.columnconfigure(1, weight=1 if cols == 2 else 0, uniform="c" if cols == 2 else "")
 
+    def smtp_preset(self, host, port, sec):
+        self.v["smtp_host"].set(host)
+        self.v["smtp_port"].set(str(port))
+        self.v_sec.set("SSL" if sec == "ssl" else "STARTTLS")
+
+    def _auto_preset(self):
+        from mailer import guess_preset
+        if not self.v["smtp_host"].get().strip():
+            p = guess_preset(self.v["smtp_user"].get().strip())
+            if p:
+                self.smtp_preset(*p)
+
+    def smtp_test(self):
+        self.save(quiet=True)
+        self.l_smtp.configure(text="Bağlanılıyor…", text_color=C["muted"])
+        import threading
+        from mailer import EmailSender
+
+        def job():
+            ok, msg = EmailSender(lambda m: None, self.app.s).test()
+            self.app.after(0, lambda: self.l_smtp.configure(
+                text=("✓ " if ok else "✕ ") + msg, text_color=C["accent_text"] if ok else C["danger"]))
+        threading.Thread(target=job, daemon=True).start()
+
     def on_show(self):
         s = self.app.s
+        for key in ("smtp_user", "smtp_name", "smtp_host"):
+            self.v[key].set(getattr(s, key))
+        self.v["smtp_port"].set(str(s.smtp_port))
+        self.v_sec.set("SSL" if s.smtp_security == "ssl" else "STARTTLS")
+        self.e_pass.delete(0, "end")
+        self.e_pass.configure(placeholder_text="kayıtlı (değiştirmek için yazın)" if s.smtp_pass else "")
         for key in ("min_delay", "max_delay", "break_every", "break_min", "break_max", "daily_limit",
                     "hour_start", "hour_end", "folder", "country_code"):
             self.v[key].set(str(getattr(s, key)))
@@ -1370,6 +1496,19 @@ class SettingsPage(ctk.CTkFrame):
             s.open_wait = min(20.0, max(1.5, float(self.v["open_wait"].get().replace(",", "."))))
         except ValueError:
             pass
+        s.smtp_user = self.v["smtp_user"].get().strip()
+        s.smtp_name = self.v["smtp_name"].get().strip()
+        s.smtp_host = self.v["smtp_host"].get().strip()
+        try:
+            s.smtp_port = int(self.v["smtp_port"].get().strip() or 465)
+        except ValueError:
+            pass
+        s.smtp_security = "ssl" if self.v_sec.get() == "SSL" else "starttls"
+        pw = self.e_pass.get()
+        if pw:
+            s.smtp_pass = protect(pw.replace(" ", ""))
+            self.e_pass.delete(0, "end")
+            self.e_pass.configure(placeholder_text="kayıtlı (değiştirmek için yazın)")
         cc = re.sub(r"\D", "", self.v["country_code"].get()) or "90"
         cc_changed = cc != s.country_code
         s.country_code = cc
