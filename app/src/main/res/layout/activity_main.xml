@@ -9,19 +9,27 @@
     <!-- Üst çubuk -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="56dp"
-        android:background="@color/wa_green"
+        android:layout_height="58dp"
+        android:background="#0B141A"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="16dp"
-        android:paddingEnd="4dp">
+        android:paddingEnd="16dp">
+
+        <ImageView
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:contentDescription="Logo"
+            android:src="@drawable/ic_app" />
 
         <TextView
+            android:id="@+id/tvTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
             android:text="WA Toplu Gönderim"
-            android:textColor="#FFFFFF"
-            android:textSize="19sp"
+            android:textColor="#E9EDEF"
+            android:textSize="18sp"
             android:textStyle="bold" />
 
         <TextView
@@ -30,16 +38,8 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:layout_weight="1"
-            android:textColor="#A8DCD5"
+            android:textColor="#6B7C85"
             android:textSize="12sp" />
-
-        <ImageButton
-            android:id="@+id/btnSettings"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Ayarlar"
-            android:src="@drawable/ic_settings" />
     </LinearLayout>
 
     <!-- İzin uyarısı -->
@@ -73,138 +73,16 @@
             android:text="İzin ver" />
     </LinearLayout>
 
-    <com.google.android.material.tabs.TabLayout
-        android:id="@+id/tabs"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/card"
-        app:tabIndicatorColor="@color/wa_green"
-        app:tabIndicatorFullWidth="true"
-        app:tabSelectedTextColor="@color/wa_green"
-        app:tabTextColor="@color/muted">
-
-        <com.google.android.material.tabs.TabItem
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Kişiler" />
-
-        <com.google.android.material.tabs.TabItem
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Mesaj" />
-    </com.google.android.material.tabs.TabLayout>
-
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <!-- ===================== KİŞİLER ===================== -->
-        <LinearLayout
-            android:id="@+id/pageContacts"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:padding="12dp">
-
-            <com.google.android.material.card.MaterialCardView
-                style="@style/Card"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:orientation="vertical">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingStart="14dp"
-                        android:paddingTop="10dp"
-                        android:paddingEnd="14dp">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnSheet"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Excel Aç" />
-
-                        <TextView
-                            android:id="@+id/tvSheet"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="10dp"
-                            android:layout_weight="1"
-                            android:ellipsize="middle"
-                            android:maxLines="2"
-                            android:text="Liste seçilmedi"
-                            android:textColor="@color/muted"
-                            android:textSize="13sp" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingStart="6dp"
-                        android:paddingEnd="14dp">
-
-                        <com.google.android.material.checkbox.MaterialCheckBox
-                            android:id="@+id/cbAll"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Tümünü Seç"
-                            android:textColor="@color/text"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/tvCount"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:gravity="end"
-                            android:textColor="@color/muted"
-                            android:textSize="13sp" />
-                    </LinearLayout>
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:background="@color/border" />
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/list"
-                        android:layout_width="match_parent"
-                        android:layout_height="0dp"
-                        android:layout_weight="1"
-                        android:clipToPadding="false"
-                        android:paddingBottom="8dp" />
-
-                    <TextView
-                        android:id="@+id/tvEmpty"
-                        android:layout_width="match_parent"
-                        android:layout_height="0dp"
-                        android:layout_weight="1"
-                        android:gravity="center"
-                        android:padding="24dp"
-                        android:text="Kişi listesini yüklemek için &quot;Excel Aç&quot;a dokunun.\n\nSütunlar: Adı Soyadı • Telefon • Kişiye Özel Mesaj • Kişiye Özel Resim"
-                        android:textColor="@color/muted"
-                        android:textSize="14sp"
-                        android:visibility="gone" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-        </LinearLayout>
-
-        <!-- ===================== MESAJ ===================== -->
+        <!-- ============================ GÖNDER ============================ -->
         <androidx.core.widget.NestedScrollView
-            android:id="@+id/pageMessage"
+            android:id="@+id/pageSend"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:visibility="gone">
+            android:layout_height="match_parent">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -212,6 +90,185 @@
                 android:orientation="vertical"
                 android:padding="12dp">
 
+                <!-- Canlı gönderim kartı -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/liveCard"
+                    style="@style/Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:id="@+id/tvLiveTitle"
+                            style="@style/SectionTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Gönderim sürüyor" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <FrameLayout
+                                android:layout_width="96dp"
+                                android:layout_height="96dp">
+
+                                <com.google.android.material.progressindicator.CircularProgressIndicator
+                                    android:id="@+id/ring"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:max="1000"
+                                    app:indicatorColor="@color/wa_green"
+                                    app:indicatorSize="96dp"
+                                    app:trackColor="@color/border"
+                                    app:trackCornerRadius="6dp"
+                                    app:trackThickness="9dp" />
+
+                                <TextView
+                                    android:id="@+id/tvRing"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:gravity="center"
+                                    android:text="0%"
+                                    android:textColor="@color/text"
+                                    android:textSize="20sp"
+                                    android:textStyle="bold" />
+                            </FrameLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="16dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    style="@style/Muted"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="ŞU AN"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvLiveName"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
+                                    android:text="Hazırlanıyor…"
+                                    android:textColor="@color/text"
+                                    android:textSize="18sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvLiveCountdown"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:textColor="@color/wa_green_dark"
+                                    android:textSize="14sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvLiveHint"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="6dp"
+                                    android:background="@drawable/bg_hint"
+                                    android:paddingStart="10dp"
+                                    android:paddingTop="4dp"
+                                    android:paddingEnd="10dp"
+                                    android:paddingBottom="4dp"
+                                    android:textSize="12sp"
+                                    android:textStyle="bold"
+                                    android:visibility="gone" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:background="@drawable/bg_chip_gray"
+                            android:orientation="horizontal"
+                            android:padding="10dp">
+
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+                                <TextView android:id="@+id/tvStatOk" style="@style/StatValue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="@color/wa_green_dark" />
+                                <TextView style="@style/Muted" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Gönderildi" />
+                            </LinearLayout>
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+                                <TextView android:id="@+id/tvStatErr" style="@style/StatValue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="@color/red" />
+                                <TextView style="@style/Muted" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Hata" />
+                            </LinearLayout>
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+                                <TextView android:id="@+id/tvStatLeft" style="@style/StatValue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="@color/text" />
+                                <TextView style="@style/Muted" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Kalan" />
+                            </LinearLayout>
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.3" android:gravity="center" android:orientation="vertical">
+                                <TextView android:id="@+id/tvStatEta" style="@style/StatValue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="—" android:textColor="@color/blue" android:textSize="18sp" />
+                                <TextView style="@style/Muted" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Kalan süre" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnPause"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="52dp"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:text="Duraklat"
+                                app:cornerRadius="12dp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnStop"
+                                android:layout_width="0dp"
+                                android:layout_height="52dp"
+                                android:layout_weight="1"
+                                android:backgroundTint="@color/red"
+                                android:text="Durdur"
+                                app:cornerRadius="12dp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnRetry"
+                                android:layout_width="0dp"
+                                android:layout_height="52dp"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1.4"
+                                android:text="Hatalıları gönder"
+                                android:visibility="gone"
+                                app:cornerRadius="12dp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnCloseLive"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="52dp"
+                                android:layout_weight="1"
+                                android:text="Kapat"
+                                android:visibility="gone"
+                                app:cornerRadius="12dp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- 1. Kişi listesi -->
                 <com.google.android.material.card.MaterialCardView
                     style="@style/Card"
                     android:layout_width="match_parent"
@@ -221,22 +278,203 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="14dp">
+                        android:padding="16dp">
 
-                        <com.google.android.material.checkbox.MaterialCheckBox
-                            android:id="@+id/cbSendCommon"
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="-8dp"
-                            android:text="Aşağıdaki Mesajı Gönder"
-                            android:textColor="@color/text"
-                            android:textStyle="bold" />
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
 
-                        <TextView
-                            style="@style/Muted"
-                            android:layout_width="wrap_content"
+                            <TextView style="@style/StepBadge" android:text="1" />
+
+                            <TextView
+                                style="@style/SectionTitle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
+                                android:layout_weight="1"
+                                android:text="Kişi listesi" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnChange"
+                                style="@style/Widget.Material3.Button.TextButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Değiştir"
+                                android:visibility="gone" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/emptyBox"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Excel'de özel mesajı boş olanlara gider." />
+                            android:layout_marginTop="12dp"
+                            android:background="@drawable/bg_drop"
+                            android:gravity="center_horizontal"
+                            android:orientation="vertical"
+                            android:padding="20dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="⇪"
+                                android:textColor="@color/wa_green"
+                                android:textSize="34sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Excel dosyası seçin"
+                                android:textColor="@color/text"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                style="@style/Muted"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:gravity="center"
+                                android:text="Sütunlar: Adı Soyadı • Telefon • Özel Mesaj • Özel Resim" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnSheet"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
+                                android:text="Excel Aç"
+                                app:cornerRadius="12dp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/loadedBox"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="44dp"
+                                    android:layout_height="44dp"
+                                    android:background="@drawable/bg_chip"
+                                    android:gravity="center"
+                                    android:text="▦"
+                                    android:textColor="@color/wa_green_dark"
+                                    android:textSize="20sp" />
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="12dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:id="@+id/tvSheet"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:ellipsize="middle"
+                                        android:maxLines="1"
+                                        android:textColor="@color/text"
+                                        android:textSize="15sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/tvSheetSub"
+                                        style="@style/Muted"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content" />
+                                </LinearLayout>
+                            </LinearLayout>
+
+                            <HorizontalScrollView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
+                                android:scrollbars="none">
+
+                                <LinearLayout
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal">
+
+                                    <TextView android:id="@+id/chipSel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/bg_chip" android:paddingStart="10dp" android:paddingTop="4dp" android:paddingEnd="10dp" android:paddingBottom="4dp" android:textColor="@color/wa_green_dark" android:textSize="12sp" android:textStyle="bold" />
+                                    <TextView android:id="@+id/chipPm" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:background="@drawable/bg_chip_blue" android:paddingStart="10dp" android:paddingTop="4dp" android:paddingEnd="10dp" android:paddingBottom="4dp" android:textColor="@color/blue" android:textSize="12sp" android:textStyle="bold" />
+                                    <TextView android:id="@+id/chipPf" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:background="@drawable/bg_chip_blue" android:paddingStart="10dp" android:paddingTop="4dp" android:paddingEnd="10dp" android:paddingBottom="4dp" android:textColor="@color/blue" android:textSize="12sp" android:textStyle="bold" />
+                                    <TextView android:id="@+id/chipBad" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:background="@drawable/bg_chip_red" android:paddingStart="10dp" android:paddingTop="4dp" android:paddingEnd="10dp" android:paddingBottom="4dp" android:textColor="@color/red" android:textSize="12sp" android:textStyle="bold" />
+                                    <TextView android:id="@+id/chipSent" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:background="@drawable/bg_chip_gray" android:paddingStart="10dp" android:paddingTop="4dp" android:paddingEnd="10dp" android:paddingBottom="4dp" android:textColor="@color/muted" android:textSize="12sp" android:textStyle="bold" />
+                                </LinearLayout>
+                            </HorizontalScrollView>
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnContacts"
+                                style="@style/Widget.Material3.Button.TonalButton"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:text="Kişileri gör ve seç"
+                                app:cornerRadius="12dp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- 2. Mesaj -->
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView style="@style/StepBadge" android:text="2" />
+
+                            <TextView
+                                style="@style/SectionTitle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
+                                android:layout_weight="1"
+                                android:text="Mesaj" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnSaveTpl"
+                                style="@style/Widget.Material3.Button.TextButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="☆ Kaydet" />
+                        </LinearLayout>
+
+                        <HorizontalScrollView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:scrollbars="none">
+
+                            <LinearLayout
+                                android:id="@+id/templateRow"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal" />
+                        </HorizontalScrollView>
 
                         <com.google.android.material.textfield.TextInputLayout
                             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
@@ -244,7 +482,10 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:hint="Ortak mesaj"
-                            app:helperText="{ad} tam ad • {ilkad} ilk ad • {Merhaba|Selam} rastgele biri">
+                            app:boxCornerRadiusBottomEnd="12dp"
+                            app:boxCornerRadiusBottomStart="12dp"
+                            app:boxCornerRadiusTopEnd="12dp"
+                            app:boxCornerRadiusTopStart="12dp">
 
                             <com.google.android.material.textfield.TextInputEditText
                                 android:id="@+id/etMessage"
@@ -254,116 +495,130 @@
                                 android:inputType="textMultiLine|textCapSentences"
                                 android:minLines="4" />
                         </com.google.android.material.textfield.TextInputLayout>
+
+                        <LinearLayout
+                            android:id="@+id/tokenRow"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="horizontal" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swSendCommon"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="Özel mesajı boş olanlara bu mesajı gönder"
+                            android:textColor="@color/text" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
+                <!-- 3. Dosya -->
                 <com.google.android.material.card.MaterialCardView
                     style="@style/Card"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp">
+                    android:layout_marginTop="12dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="14dp">
-
-                        <TextView
-                            style="@style/SectionTitle"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Gönderim türü" />
-
-                        <com.google.android.material.button.MaterialButtonToggleGroup
-                            android:id="@+id/toggleMode"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            app:selectionRequired="true"
-                            app:singleSelection="true">
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnTextOnly"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Sadece mesaj" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnWithFile"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Mesaj + dosya" />
-                        </com.google.android.material.button.MaterialButtonToggleGroup>
-
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/swCaption"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:text="Mesajı dosyaya açıklama olarak ekle"
-                            android:textColor="@color/text" />
+                        android:padding="16dp">
 
                         <LinearLayout
-                            android:id="@+id/rowCommonFile"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
                             android:gravity="center_vertical"
                             android:orientation="horizontal">
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnCommonFile"
-                                style="@style/Widget.Material3.Button.TonalButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Ortak dosya seç" />
+                            <TextView style="@style/StepBadge" android:text="3" />
 
                             <TextView
-                                android:id="@+id/tvCommonFile"
+                                style="@style/SectionTitle"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="10dp"
                                 android:layout_weight="1"
-                                android:ellipsize="middle"
-                                android:maxLines="1"
-                                android:text="Ortak dosya yok"
-                                android:textColor="@color/muted"
-                                android:textSize="13sp" />
+                                android:text="Dosya" />
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnClearFile"
-                                style="@style/Widget.Material3.Button.TextButton"
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/swFiles"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:minWidth="0dp"
-                                android:text="✕" />
+                                android:text="Gönder  "
+                                android:textColor="@color/muted" />
                         </LinearLayout>
 
-                        <TextView
-                            style="@style/Muted"
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:id="@+id/filesBody"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Sıra: önce dosya, sonra mesaj. Özel dosyası olanlara kendi dosyası gider." />
+                            android:layout_marginTop="8dp"
+                            android:orientation="vertical">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnCommonFile"
+                                    style="@style/Widget.Material3.Button.TonalButton"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="＋ Ortak dosya" />
+
+                                <TextView
+                                    android:id="@+id/tvCommonFile"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="10dp"
+                                    android:layout_weight="1"
+                                    android:ellipsize="middle"
+                                    android:maxLines="1"
+                                    android:textColor="@color/muted"
+                                    android:textSize="13sp" />
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnClearFile"
+                                    style="@style/Widget.Material3.Button.TextButton"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:minWidth="0dp"
+                                    android:text="✕" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/swCaption"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="Mesajı dosyanın altına yaz (açıklama)"
+                                android:textColor="@color/text" />
+
+                            <TextView
+                                style="@style/Muted"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="Özel dosyası olanlara kendi dosyası gider. Sıra: önce dosya, sonra mesaj." />
+                        </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
                 <!-- Önizleme -->
                 <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/previewCard"
                     style="@style/Card"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp">
+                    android:layout_marginTop="12dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="14dp">
+                        android:padding="16dp">
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -380,69 +635,123 @@
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnPrev"
-                                style="@style/Widget.Material3.Button.TextButton"
+                                style="@style/Widget.Material3.Button.IconButton.Outlined"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:minWidth="0dp"
-                                android:text="◀" />
+                                android:text="‹"
+                                android:textSize="18sp" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnNext"
-                                style="@style/Widget.Material3.Button.TextButton"
+                                style="@style/Widget.Material3.Button.IconButton.Outlined"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:minWidth="0dp"
-                                android:text="▶" />
+                                android:text="›"
+                                android:textSize="18sp" />
                         </LinearLayout>
-
-                        <TextView
-                            android:id="@+id/tvTo"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:textColor="@color/text"
-                            android:textSize="13sp" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginTop="10dp"
                             android:background="@drawable/bg_chat"
-                            android:gravity="end"
-                            android:orientation="vertical"
-                            android:padding="10dp">
+                            android:orientation="vertical">
 
-                            <ImageView
-                                android:id="@+id/ivPreview"
-                                android:layout_width="220dp"
-                                android:layout_height="wrap_content"
-                                android:adjustViewBounds="true"
-                                android:contentDescription="Dosya önizleme"
-                                android:maxHeight="220dp"
-                                android:scaleType="fitCenter"
-                                android:visibility="gone" />
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="56dp"
+                                android:background="@drawable/bg_phone_head"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp">
 
-                            <TextView
-                                android:id="@+id/tvDoc"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:background="@drawable/bg_bubble"
-                                android:maxWidth="240dp"
-                                android:padding="10dp"
-                                android:textColor="@color/text"
-                                android:textSize="13sp"
-                                android:textStyle="bold"
-                                android:visibility="gone" />
+                                <TextView
+                                    android:id="@+id/tvAvatar"
+                                    android:layout_width="36dp"
+                                    android:layout_height="36dp"
+                                    android:background="@drawable/bg_avatar"
+                                    android:gravity="center"
+                                    android:text="?"
+                                    android:textColor="#54656F"
+                                    android:textSize="15sp"
+                                    android:textStyle="bold" />
 
-                            <TextView
-                                android:id="@+id/tvBubble"
-                                android:layout_width="wrap_content"
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="10dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:id="@+id/tvTo"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:ellipsize="end"
+                                        android:maxLines="1"
+                                        android:textColor="#FFFFFF"
+                                        android:textSize="15sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/tvTo2"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:textColor="#D1F4EA"
+                                        android:textSize="12sp" />
+                                </LinearLayout>
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
-                                android:background="@drawable/bg_bubble"
-                                android:maxWidth="260dp"
-                                android:padding="10dp"
-                                android:textColor="@color/text"
-                                android:textSize="14sp" />
+                                android:gravity="end"
+                                android:minHeight="120dp"
+                                android:orientation="vertical"
+                                android:padding="10dp">
+
+                                <ImageView
+                                    android:id="@+id/ivPreview"
+                                    android:layout_width="230dp"
+                                    android:layout_height="wrap_content"
+                                    android:adjustViewBounds="true"
+                                    android:contentDescription="Dosya önizleme"
+                                    android:maxHeight="200dp"
+                                    android:scaleType="fitCenter"
+                                    android:visibility="gone" />
+
+                                <TextView
+                                    android:id="@+id/tvDoc"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:background="@drawable/bg_bubble"
+                                    android:maxWidth="240dp"
+                                    android:padding="10dp"
+                                    android:textColor="@color/text"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold"
+                                    android:visibility="gone" />
+
+                                <TextView
+                                    android:id="@+id/tvBubble"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="6dp"
+                                    android:background="@drawable/bg_bubble"
+                                    android:maxWidth="260dp"
+                                    android:padding="10dp"
+                                    android:textColor="@color/text"
+                                    android:textSize="14sp" />
+
+                                <TextView
+                                    android:id="@+id/tvTime"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:textColor="@color/muted"
+                                    android:textSize="10sp" />
+                            </LinearLayout>
                         </LinearLayout>
 
                         <TextView
@@ -454,16 +763,196 @@
                             android:textSize="12sp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
+
+                <!-- Özet -->
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp">
+
+                    <LinearLayout
+                        android:id="@+id/summaryBox"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            style="@style/SectionTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="6dp"
+                            android:text="Özet" />
+
+                        <LinearLayout
+                            android:id="@+id/summaryRows"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Hız"
+                                android:textColor="@color/muted"
+                                android:textSize="14sp" />
+
+                            <com.google.android.material.button.MaterialButtonToggleGroup
+                                android:id="@+id/toggleSpeed"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                app:singleSelection="true">
+
+                                <com.google.android.material.button.MaterialButton android:id="@+id/spSafe" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Güvenli" android:textSize="12sp" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/spNormal" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Normal" android:textSize="12sp" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/spFast" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Hızlı" android:textSize="12sp" />
+                            </com.google.android.material.button.MaterialButtonToggleGroup>
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvProblems"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/bg_chip_warn"
+                            android:padding="10dp"
+                            android:textColor="@color/orange"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>
+
+        <!-- ============================ KAMPANYALAR ============================ -->
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/pageCampaigns"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:text="Kampanyalar"
+                    android:textColor="@color/text"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    style="@style/Muted"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:text="Geçmiş gönderimler, sonuçları ve tekrar gönderim"
+                    android:textSize="13sp" />
+
+                <GridLayout
+                    android:id="@+id/statsGrid"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:columnCount="2" />
+
+                <LinearLayout
+                    android:id="@+id/campaignList"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+                <TextView
+                    android:id="@+id/tvCampEmpty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:padding="40dp"
+                    android:text="Henüz kampanya yok.\nİlk gönderiminiz burada listelenecek."
+                    android:textColor="@color/muted"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
+
+        <!-- ============================ ŞABLONLAR ============================ -->
+        <FrameLayout
+            android:id="@+id/pageTemplates"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+
+            <androidx.core.widget.NestedScrollView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="12dp"
+                    android:paddingBottom="96dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:text="Şablonlar"
+                        android:textColor="@color/text"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        style="@style/Muted"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:text="Sık kullandığınız mesajları kaydedin, tek dokunuşla kullanın"
+                        android:textSize="13sp" />
+
+                    <LinearLayout
+                        android:id="@+id/templateList"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </LinearLayout>
+            </androidx.core.widget.NestedScrollView>
+
+            <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+                android:id="@+id/fabTemplate"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|end"
+                android:layout_margin="16dp"
+                android:text="＋  Yeni şablon"
+                android:textColor="#FFFFFF"
+                app:backgroundTint="@color/wa_green" />
+        </FrameLayout>
     </FrameLayout>
 
-    <!-- ===================== ALT ÇUBUK ===================== -->
+    <!-- Başlat çubuğu -->
     <com.google.android.material.card.MaterialCardView
+        android:id="@+id/startBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        app:cardBackgroundColor="@color/card"
         app:cardCornerRadius="0dp"
-        app:cardElevation="8dp"
+        app:cardElevation="6dp"
         app:strokeWidth="0dp">
 
         <LinearLayout
@@ -473,79 +962,35 @@
             android:paddingStart="16dp"
             android:paddingTop="10dp"
             android:paddingEnd="16dp"
-            android:paddingBottom="12dp">
+            android:paddingBottom="10dp">
 
-            <LinearLayout
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnStart"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/tvProgress"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="Hazır"
-                    android:textColor="@color/text"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvCountdown"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:textColor="@color/wa_green"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <com.google.android.material.progressindicator.LinearProgressIndicator
-                android:id="@+id/progress"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:max="1000"
-                app:indicatorColor="@color/wa_green"
-                app:trackColor="#E4E7EB"
-                app:trackCornerRadius="4dp"
-                app:trackThickness="6dp" />
+                android:layout_height="56dp"
+                android:text="▶   Gönderimi Başlat"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                app:cornerRadius="14dp" />
 
             <TextView
-                android:id="@+id/tvToday"
+                android:id="@+id/tvStartHint"
                 style="@style/Muted"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:orientation="horizontal">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnStop"
-                    android:layout_width="wrap_content"
-                    android:layout_height="56dp"
-                    android:layout_marginEnd="10dp"
-                    android:backgroundTint="@color/red"
-                    android:enabled="false"
-                    android:text="Durdur"
-                    android:textSize="15sp"
-                    app:cornerRadius="12dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnStart"
-                    android:layout_width="0dp"
-                    android:layout_height="56dp"
-                    android:layout_weight="1"
-                    android:text="WhatsApp ile Gönder"
-                    android:textSize="16sp"
-                    android:textStyle="bold"
-                    app:cornerRadius="12dp" />
-            </LinearLayout>
+                android:layout_marginTop="4dp"
+                android:gravity="center" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
+
+    <com.google.android.material.bottomnavigation.BottomNavigationView
+        android:id="@+id/bottomNav"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/nav_bg"
+        app:itemActiveIndicatorStyle="@style/Widget.Material3.BottomNavigationView.ActiveIndicator"
+        app:itemIconTint="@color/nav_item"
+        app:itemTextColor="@color/nav_item"
+        app:labelVisibilityMode="labeled"
+        app:menu="@menu/bottom_nav" />
 </LinearLayout>

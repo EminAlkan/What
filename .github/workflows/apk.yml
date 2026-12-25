@@ -33,12 +33,6 @@ jobs:
       - name: APK dosyasını adlandır
         run: cp app/build/outputs/apk/debug/app-debug.apk WaToplu.apk
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: WaToplu-apk
-          path: WaToplu.apk
-          retention-days: 1
-
       - name: İndirme linkini yayınla (Releases)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -53,9 +47,10 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: WaToplu-apk
+      - name: APK'yı yayından indir
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release download apk -p WaToplu.apk -R "$GITHUB_REPOSITORY"
 
       - name: KVM'i etkinleştir
         run: |
@@ -78,31 +73,49 @@ jobs:
             adb install -r WaToplu.apk
             adb shell settings put secure enabled_accessibility_services com.otomesaj.wa/com.otomesaj.wa.WaAccessibilityService
             adb shell settings put secure accessibility_enabled 1
+            adb shell cmd uimode night no
             sleep 4
             adb logcat -c
-            adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --ei tab 0
+            adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true
             sleep 20
-            adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --ei tab 0
-            sleep 4
-            adb exec-out screencap -p > shots/1_kisiler.png
-            adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --ei tab 1
+            adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true
+            sleep 5
+            adb exec-out screencap -p > shots/1_gonder.png
+            adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --ez scroll true
             sleep 6
-            adb exec-out screencap -p > shots/2_mesaj.png
-            adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --ei tab 1 --ez scroll true
-            sleep 6
-            adb exec-out screencap -p > shots/3_onizleme.png
-            adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --ez settings true
-            sleep 12
-            adb exec-out screencap -p > shots/4_ayarlar.png
+            adb exec-out screencap -p > shots/2_onizleme.png
+            adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --ez sheet true
+            sleep 7
+            adb exec-out screencap -p > shots/3_kisiler.png
             adb shell input keyevent KEYCODE_BACK
             sleep 3
+            adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --ez live true
+            sleep 6
+            adb exec-out screencap -p > shots/4_canli.png
+            adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --es page campaigns
+            sleep 6
+            adb exec-out screencap -p > shots/5_kampanyalar.png
+            adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --es page templates
+            sleep 6
+            adb exec-out screencap -p > shots/6_sablonlar.png
+            adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --ez settings true
+            sleep 12
+            adb exec-out screencap -p > shots/7_ayarlar.png
+            adb shell input keyevent KEYCODE_BACK
+            sleep 3
+            adb shell cmd uimode night yes
+            sleep 4
+            adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true
+            sleep 10
+            adb exec-out screencap -p > shots/8_koyu.png
+            adb shell cmd uimode night no
+            sleep 4
             adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --ez panel true
-            sleep 3
+            sleep 4
             adb shell input keyevent KEYCODE_HOME
-            sleep 3
-            adb exec-out screencap -p > shots/5_panel.png
+            sleep 4
+            adb exec-out screencap -p > shots/9_panel.png
             adb logcat -d -b crash > shots/crash.txt || true
-            adb logcat -d | grep -iE "otomesaj|AndroidRuntime|FATAL" | tail -80 > shots/log.txt || true
             ls -la shots
 
       - name: Ekran görüntülerini ayrı dala koy

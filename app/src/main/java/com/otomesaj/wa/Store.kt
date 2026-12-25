@@ -8,7 +8,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-const val APP_VERSION = "2.0"
+const val APP_VERSION = "3.0"
 
 data class SendSettings(
     val minDelaySec: Int = 45,
@@ -37,6 +37,7 @@ data class SendJob(
     val commonFileName: String,
     val folder: Uri?,
     val settings: SendSettings,
+    val campaignId: String = "",
 )
 
 enum class RowKind { WAIT, SENDING, OK, ERROR, SKIP }
@@ -56,6 +57,8 @@ object SendState {
     val log = MutableStateFlow("")
     val statuses = MutableStateFlow<Map<Int, RowStatus>>(emptyMap())
     val summary = MutableStateFlow<Summary?>(null)
+    val paused = MutableStateFlow(false)
+    var campaignId = ""
 
     private val time = SimpleDateFormat("HH:mm:ss", Locale("tr", "TR"))
     fun addLog(line: String) {
@@ -86,6 +89,10 @@ class Store(private val ctx: Context) {
     var commonMessage: String
         get() = sp.getString("common_msg", "") ?: ""
         set(v) = sp.edit().putString("common_msg", v).apply()
+    /** "light" / "dark" / "system" */
+    var theme: String
+        get() = sp.getString("theme", "system") ?: "system"
+        set(v) = sp.edit().putString("theme", v).apply()
 
     var settings: SendSettings
         get() = SendSettings(

@@ -10,6 +10,7 @@
     </queries>
 
     <application
+        android:name=".WaApp"
         android:allowBackup="false"
         android:icon="@drawable/ic_app"
         android:label="@string/app_name"

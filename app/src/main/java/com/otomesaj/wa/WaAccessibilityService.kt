@@ -133,6 +133,8 @@ class WaAccessibilityService : AccessibilityService() {
         var skip = 0
         var stopped = false
         SendState.running.value = true
+        SendState.paused.value = false
+        SendState.campaignId = j.campaignId
         SendState.fraction.value = 0f
         SendState.statuses.value = j.contacts.associate { it.row to RowStatus(RowKind.WAIT, "Sırada") }
         acquireWakeLock()
@@ -150,6 +152,7 @@ class WaAccessibilityService : AccessibilityService() {
             var attempts = 0
             var failsInRow = 0
             for ((i, c) in j.contacts.withIndex()) {
+                waitIfPaused()
                 waitForAllowedHours(s)
                 if (store.todayCount() >= s.dailyLimit) {
                     SendState.addLog("⛔ Günlük limit (${s.dailyLimit}) doldu. Kalanlar seçili kaldı, yarın devam edebilirsiniz.")
@@ -160,6 +163,7 @@ class WaAccessibilityService : AccessibilityService() {
                 val plan = Planner.planFor(c, s, j.commonMessage, j.commonFile, j.commonFileName, folderIndex, j.folder != null)
                 if (plan.note.isNotEmpty()) {
                     skip++
+                    CampaignRepo.record(j.campaignId, c.row, "skip", plan.note)
                     store.appendReport(c, false, plan.note)
                     SendState.setStatus(c.row, RowKind.SKIP, plan.note)
                     SendState.addLog("⚠ ${c.label} atlandı — ${plan.note}")
@@ -169,6 +173,7 @@ class WaAccessibilityService : AccessibilityService() {
                 SendState.setStatus(c.row, RowKind.SENDING, "Gönderiliyor…")
                 val result = sendOne(pkg, c, plan, s)
                 store.appendReport(c, result.ok, result.note)
+                CampaignRepo.record(j.campaignId, c.row, if (result.ok) "ok" else "error", result.note)
                 if (result.ok) {
                     ok++
                     store.markSent(c.phone)
@@ -211,6 +216,8 @@ class WaAccessibilityService : AccessibilityService() {
             overlay?.hide()
             overlay = null
             releaseWakeLock()
+            SendState.paused.value = false
+            if (j.campaignId.isNotEmpty()) CampaignRepo.finish(j.campaignId, stopped)
             if (ok + err + skip > 0 || stopped) {
                 SendState.summary.value = Summary(System.currentTimeMillis(), ok, err, skip, total, stopped)
                 bringAppToFront()
@@ -502,11 +509,33 @@ class WaAccessibilityService : AccessibilityService() {
     }
 
     private suspend fun countdown(totalSec: Int, label: String) {
-        for (left in totalSec downTo 1) {
+        var left = totalSec
+        while (left > 0) {
+            waitIfPaused()
             SendState.countdown.value = "$label: %d:%02d".format(left / 60, left % 60)
             delay(1000)
+            left--
         }
         SendState.countdown.value = ""
+    }
+
+    /** "Duraklat"a basıldıysa "Devam"a basılana kadar bekler. */
+    private suspend fun waitIfPaused() {
+        if (!SendState.paused.value) return
+        SendState.addLog("⏸ Duraklatıldı.")
+        hint("Duraklatıldı: devam etmek için 'Devam'a basın", HintLevel.WARN)
+        while (SendState.paused.value) {
+            SendState.countdown.value = "Duraklatıldı"
+            delay(500)
+        }
+        SendState.countdown.value = ""
+        SendState.addLog("▶ Devam ediliyor.")
+        hint("Arada telefonu kullanabilirsiniz", HintLevel.OK)
+    }
+
+    fun togglePause(): Boolean {
+        SendState.paused.value = !SendState.paused.value
+        return SendState.paused.value
     }
 
     private suspend fun waitForAllowedHours(s: SendSettings) {

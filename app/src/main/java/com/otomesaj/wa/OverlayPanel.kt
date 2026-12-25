@@ -57,6 +57,9 @@ class OverlayPanel(
         v.findViewById<TextView>(R.id.opTitle).text = "Gönderiliyor  •  $methodTitle"
         v.findViewById<MaterialButton>(R.id.opStop).setOnClickListener { onStop() }
         v.findViewById<MaterialButton>(R.id.opApp).setOnClickListener { onOpenApp() }
+        v.findViewById<MaterialButton>(R.id.opPause).setOnClickListener {
+            SendState.paused.value = !SendState.paused.value
+        }
         val body = v.findViewById<View>(R.id.opBody)
         val min = v.findViewById<TextView>(R.id.opMin)
         min.setOnClickListener {
@@ -105,19 +108,22 @@ class OverlayPanel(
             }
         }
         jobs += scope.launch { SendState.countdown.collect { cd.text = it } }
+        val pause = v.findViewById<MaterialButton>(R.id.opPause)
+        jobs += scope.launch { SendState.paused.collect { pause.text = if (it) "Devam" else "Duraklat" } }
         jobs += scope.launch { SendState.fraction.collect { pb.setProgressCompat((it * 1000).toInt(), true) } }
         jobs += scope.launch {
             SendState.hint.collect { h ->
                 hint.visibility = if (h.text.isBlank()) View.GONE else View.VISIBLE
                 hint.text = h.text
+                // Panel her zaman koyu: sabit renkler
                 val (fg, bg) = when (h.level) {
-                    HintLevel.OK -> R.color.ok_green to R.color.hint_ok_bg
-                    HintLevel.WARN -> R.color.orange to R.color.hint_warn_bg
-                    HintLevel.BUSY -> R.color.red to R.color.hint_busy_bg
-                    HintLevel.INFO -> R.color.muted to R.color.hint_info_bg
+                    HintLevel.OK -> 0xFF5DDB9E.toInt() to 0xFF12352F.toInt()
+                    HintLevel.WARN -> 0xFFF5A524.toInt() to 0xFF3A2E15.toInt()
+                    HintLevel.BUSY -> 0xFFF28B82.toInt() to 0xFF3A1E22.toInt()
+                    HintLevel.INFO -> 0xFF8696A0.toInt() to 0xFF1D2830.toInt()
                 }
-                hint.setTextColor(ContextCompat.getColor(service, fg))
-                (hint.background?.mutate() as? GradientDrawable)?.setColor(ContextCompat.getColor(service, bg))
+                hint.setTextColor(fg)
+                (hint.background?.mutate() as? GradientDrawable)?.setColor(bg)
             }
         }
     }

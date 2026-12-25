@@ -1,22 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="wa_green">#128C7E</color>
-    <color name="wa_green_dark">#0C6B60</color>
-    <color name="wa_green_light">#E7F5F2</color>
+    <color name="wa_green">#00A884</color>
+    <color name="wa_green_dark">#007A61</color>
+    <color name="wa_green_light">#E3F6F0</color>
     <color name="wa_bright">#25D366</color>
     <color name="wa_bubble">#D9FDD3</color>
     <color name="wa_chat_bg">#EFEAE2</color>
-    <color name="bg">#F0F2F5</color>
+    <color name="phone_head">#008069</color>
+    <color name="bg">#F4F6F8</color>
     <color name="card">#FFFFFF</color>
-    <color name="text">#1F2328</color>
+    <color name="card2">#F6F8FA</color>
+    <color name="text">#111B21</color>
     <color name="muted">#667781</color>
-    <color name="border">#E3E6EA</color>
+    <color name="border">#E4E8EC</color>
     <color name="red">#E5484D</color>
-    <color name="orange">#D9822B</color>
-    <color name="blue">#2F6FDE</color>
-    <color name="ok_green">#118C4F</color>
-    <color name="hint_ok_bg">#E7F7EE</color>
-    <color name="hint_warn_bg">#FFF4E5</color>
+    <color name="red_soft">#FDECEC</color>
+    <color name="orange">#D97706</color>
+    <color name="blue">#2563EB</color>
+    <color name="blue_soft">#E8F0FE</color>
+    <color name="ok_green">#007A61</color>
+    <color name="hint_ok_bg">#E3F6F0</color>
+    <color name="hint_warn_bg">#FEF3DC</color>
     <color name="hint_busy_bg">#FDECEC</color>
     <color name="hint_info_bg">#F3F4F6</color>
+    <color name="nav_bg">#FFFFFF</color>
 </resources>

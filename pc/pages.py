@@ -138,18 +138,21 @@ class SendPage(ctk.CTkFrame):
         self.l_path = ctk.CTkLabel(info, text="", font=F(12), text_color=C["muted"], anchor="w")
         self.l_path.pack(anchor="w")
         ghost_button(top, "Değiştir", app.pick_excel, width=90, height=34).pack(side="right")
-        self.b_table = ghost_button(top, "Kişileri gör", self.toggle_table, width=130, height=34)
-        self.b_table.pack(side="right", padx=8)
         chips = ctk.CTkFrame(self.loaded, fg_color="transparent")
         chips.pack(fill="x", pady=(12, 0))
         self.ch_total = Chip(chips, "0 kişi")
         self.ch_sel = Chip(chips, "0 seçili", "accent")
+        self.ch_total.pack_forget()
         self.ch_pm = Chip(chips, "0 özel mesaj", "info")
         self.ch_pf = Chip(chips, "0 özel dosya", "info")
         self.ch_bad = Chip(chips, "0 geçersiz", "danger")
         self.ch_sent = Chip(chips, "0 gönderildi")
-        for ch in (self.ch_total, self.ch_sel, self.ch_pm, self.ch_pf, self.ch_bad, self.ch_sent):
+        for ch in (self.ch_sel, self.ch_pm, self.ch_pf, self.ch_bad, self.ch_sent):
             ch.pack(side="left", padx=(0, 6))
+        self.b_table = ctk.CTkButton(self.loaded, text="▾  Kişileri gör ve seç", height=34, corner_radius=10,
+                                     font=F(13), fg_color=C["card2"], hover_color=C["border"],
+                                     text_color=C["text"], command=self.toggle_table)
+        self.b_table.pack(fill="x", pady=(12, 0))
 
         # tablo (gerektiğinde açılır)
         self.table = ctk.CTkFrame(self.loaded, fg_color="transparent")
@@ -188,6 +191,9 @@ class SendPage(ctk.CTkFrame):
                                         dropdown_text_color=C["text"], dropdown_hover_color=C["accent_soft"],
                                         command=self.use_template, dynamic_resizing=False)
         self.om_tpl.pack(side="right")
+        ctk.CTkButton(head2, text="☆ Kaydet", width=78, height=32, corner_radius=8, font=F(12),
+                      fg_color="transparent", hover_color=C["card2"], text_color=C["accent_text"],
+                      command=self.save_template).pack(side="right", padx=(0, 6))
 
         self.t_msg = ctk.CTkTextbox(c2, height=150, wrap="word", font=F(14), fg_color=C["card2"],
                                     border_width=1, border_color=C["border"], text_color=C["text"],
@@ -200,9 +206,7 @@ class SendPage(ctk.CTkFrame):
         ctk.CTkLabel(tools, text="Ekle:", font=F(12), text_color=C["muted"]).pack(side="left", padx=(0, 6))
         for token in ("{ad}", "{ilkad}", "{Merhaba|Selam}"):
             pill_button(tools, token, lambda t=token: self.insert_token(t), "accent").pack(side="left", padx=(0, 6))
-        ctk.CTkButton(tools, text="☆ Şablon olarak kaydet", height=28, corner_radius=14, font=F(12),
-                      fg_color="transparent", hover_color=C["card2"], text_color=C["accent_text"],
-                      command=self.save_template).pack(side="right")
+
         self.v_common = tk.BooleanVar(value=s.send_common)
         ctk.CTkSwitch(c2, text="Özel mesajı boş olanlara bu mesajı gönder", variable=self.v_common,
                       font=F(13), text_color=C["text"], progress_color=C["accent"],
@@ -400,7 +404,7 @@ class SendPage(ctk.CTkFrame):
         app = self.app
         cs = app.contacts
         self.ch_total.set(f"{len(cs)} kişi")
-        self.ch_sel.set(f"{len(app.checked)} seçili")
+        self.ch_sel.set(f"{len(app.checked)} / {len(cs)} seçili")
         self.ch_pm.set(f"{sum(c.personal_msg for c in cs)} özel mesaj")
         self.ch_pf.set(f"{sum(c.personal_file for c in cs)} özel dosya")
         bad = sum(not c.valid for c in cs)
@@ -415,8 +419,8 @@ class SendPage(ctk.CTkFrame):
             else:
                 ch.pack_forget()
         self.ch_bad.set(f"{bad} geçersiz")
-        self.ch_sent.set(f"{sent} önceden gönderildi")
-        self.b_table.configure(text=("Tabloyu gizle" if self.table_open else f"Kişileri gör ({len(cs)})"))
+        self.ch_sent.set(f"{sent} gönderilmiş")
+        self.b_table.configure(text=("▴  Tabloyu gizle" if self.table_open else f"▾  Kişileri gör ve seç ({len(cs)})"))
         valid = sum(c.valid for c in cs)
         self.v_all.set(valid > 0 and len(app.checked) == valid)
 

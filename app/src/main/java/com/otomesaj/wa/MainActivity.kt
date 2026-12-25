@@ -8,19 +8,23 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.View
-import android.widget.ImageButton
+import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.widget.NestedScrollView
 import androidx.documentfile.provider.DocumentFile
@@ -29,57 +33,54 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
 import com.google.android.material.materialswitch.MaterialSwitch
-import com.google.android.material.progressindicator.LinearProgressIndicator
-import com.google.android.material.tabs.TabLayout
+import com.google.android.material.progressindicator.CircularProgressIndicator
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var store: Store
     private var contacts: List<Contact> = emptyList()
     private val checked = LinkedHashSet<Int>()
+    private var listName = ""
     private var previewIndex = 0
     private var folderIndex: Map<String, Uri>? = null
     private var demo = false
+    private var demoLive = false
+    private var liveClosed = true
     private var lastSummaryShown = 0L
     private var loadedCountryCode = ""
+    private var currentPage = R.id.nav_send
+    private var sheetAdapter: ContactAdapter? = null
 
-    private lateinit var adapter: ContactAdapter
-    private lateinit var tabs: TabLayout
-    private lateinit var pageContacts: View
-    private lateinit var pageMessage: NestedScrollView
-    private lateinit var banner: View
-    private lateinit var tvSheet: TextView
-    private lateinit var tvCount: TextView
-    private lateinit var tvEmpty: TextView
-    private lateinit var list: RecyclerView
-    private lateinit var cbAll: MaterialCheckBox
-    private lateinit var cbSendCommon: MaterialCheckBox
-    private lateinit var etMessage: TextInputEditText
-    private lateinit var toggleMode: MaterialButtonToggleGroup
-    private lateinit var swCaption: MaterialSwitch
-    private lateinit var rowCommonFile: LinearLayout
-    private lateinit var tvCommonFile: TextView
-    private lateinit var tvTo: TextView
-    private lateinit var ivPreview: ImageView
-    private lateinit var tvDoc: TextView
-    private lateinit var tvBubble: TextView
-    private lateinit var tvNote: TextView
-    private lateinit var tvProgress: TextView
-    private lateinit var tvCountdown: TextView
-    private lateinit var tvToday: TextView
-    private lateinit var progress: LinearProgressIndicator
-    private lateinit var btnStart: MaterialButton
-    private lateinit var btnStop: MaterialButton
+    private val cache = HashMap<Int, View>()
+    private fun <T : View> f(id: Int): T {
+        @Suppress("UNCHECKED_CAST")
+        return cache.getOrPut(id) { findViewById(id) } as T
+    }
+
+    private val summaryValues = HashMap<String, TextView>()
+    private val dateFmt = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("tr", "TR"))
+    private val presets = mapOf(
+        R.id.spSafe to Triple(45, 120, 20), R.id.spNormal to Triple(20, 45, 25), R.id.spFast to Triple(10, 20, 30)
+    )
 
     private val pickSheet = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -94,111 +95,37 @@ class MainActivity : AppCompatActivity() {
             keepPermission(uri)
             store.commonFileUri = uri
             showCommonFile()
-            updatePreview()
+            refreshAll()
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        CampaignRepo.init(this)
+        TemplateRepo.init(this)
         store = Store(this)
         demo = intent.getBooleanExtra("demo", false)
         lastSummaryShown = getSharedPreferences("ui", MODE_PRIVATE).getLong("summary", 0L)
+        f<TextView>(R.id.tvVersion).text = "v$APP_VERSION"
 
-        tabs = findViewById(R.id.tabs)
-        pageContacts = findViewById(R.id.pageContacts)
-        pageMessage = findViewById(R.id.pageMessage)
-        banner = findViewById(R.id.bannerPermission)
-        tvSheet = findViewById(R.id.tvSheet)
-        tvCount = findViewById(R.id.tvCount)
-        tvEmpty = findViewById(R.id.tvEmpty)
-        list = findViewById(R.id.list)
-        cbAll = findViewById(R.id.cbAll)
-        cbSendCommon = findViewById(R.id.cbSendCommon)
-        etMessage = findViewById(R.id.etMessage)
-        toggleMode = findViewById(R.id.toggleMode)
-        swCaption = findViewById(R.id.swCaption)
-        rowCommonFile = findViewById(R.id.rowCommonFile)
-        tvCommonFile = findViewById(R.id.tvCommonFile)
-        tvTo = findViewById(R.id.tvTo)
-        ivPreview = findViewById(R.id.ivPreview)
-        tvDoc = findViewById(R.id.tvDoc)
-        tvBubble = findViewById(R.id.tvBubble)
-        tvNote = findViewById(R.id.tvNote)
-        tvProgress = findViewById(R.id.tvProgress)
-        tvCountdown = findViewById(R.id.tvCountdown)
-        tvToday = findViewById(R.id.tvToday)
-        progress = findViewById(R.id.progress)
-        btnStart = findViewById(R.id.btnStart)
-        btnStop = findViewById(R.id.btnStop)
-        findViewById<TextView>(R.id.tvVersion).text = "v$APP_VERSION"
-
-        adapter = ContactAdapter(onToggle = { toggle(it) }, onPreview = { c ->
-            previewIndex = contacts.indexOf(c).coerceAtLeast(0)
-            tabs.getTabAt(1)?.select()
-            updatePreview()
-        })
-        list.layoutManager = LinearLayoutManager(this)
-        list.adapter = adapter
-
-        tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: TabLayout.Tab) = showTab(tab.position)
-            override fun onTabUnselected(tab: TabLayout.Tab) {}
-            override fun onTabReselected(tab: TabLayout.Tab) {}
-        })
-
-        findViewById<ImageButton>(R.id.btnSettings).setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
+        f<BottomNavigationView>(R.id.bottomNav).setOnItemSelectedListener { item ->
+            if (item.itemId == R.id.nav_settings) {
+                startActivity(Intent(this, SettingsActivity::class.java))
+                false
+            } else {
+                showPage(item.itemId)
+                true
+            }
         }
-        findViewById<MaterialButton>(R.id.btnPermission).setOnClickListener {
+        f<MaterialButton>(R.id.btnPermission).setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
-        findViewById<MaterialButton>(R.id.btnSheet).setOnClickListener {
-            pickSheet.launch(
-                arrayOf(
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    "text/csv", "text/comma-separated-values", "text/plain",
-                    "application/vnd.ms-excel", "application/octet-stream"
-                )
-            )
-        }
-        cbAll.setOnClickListener { setAll(cbAll.isChecked) }
+        setupSendPage()
+        f<ExtendedFloatingActionButton>(R.id.fabTemplate).setOnClickListener { editTemplate(null) }
 
-        // --- Mesaj sekmesi
-        val s = store.settings
-        etMessage.setText(store.commonMessage)
-        cbSendCommon.isChecked = s.sendCommon
-        toggleMode.check(if (s.withFile) R.id.btnWithFile else R.id.btnTextOnly)
-        swCaption.isChecked = s.caption
-        cbSendCommon.setOnCheckedChangeListener { _, _ -> saveMessageOptions(); updatePreview() }
-        swCaption.setOnCheckedChangeListener { _, _ -> saveMessageOptions(); updatePreview() }
-        toggleMode.addOnButtonCheckedListener { _, _, isChecked ->
-            if (isChecked) { saveMessageOptions(); applyModeUi(); updatePreview() }
-        }
-        etMessage.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(e: Editable?) {
-                store.commonMessage = e?.toString().orEmpty()
-                updatePreview()
-            }
-        })
-        findViewById<MaterialButton>(R.id.btnCommonFile).setOnClickListener { pickCommonFile.launch(arrayOf("*/*")) }
-        findViewById<MaterialButton>(R.id.btnClearFile).setOnClickListener {
-            store.commonFileUri = null
-            showCommonFile()
-            updatePreview()
-        }
-        findViewById<MaterialButton>(R.id.btnPrev).setOnClickListener { movePreview(-1) }
-        findViewById<MaterialButton>(R.id.btnNext).setOnClickListener { movePreview(1) }
-
-        btnStart.setOnClickListener { start() }
-        btnStop.setOnClickListener { WaAccessibilityService.instance?.stopJob() }
-
-        applyModeUi()
-        showCommonFile()
         if (demo) loadDemo()
-        else store.sheetUri?.let { loadContacts(it, showWarnings = false) } ?: renderList()
+        else store.sheetUri?.let { loadContacts(it, showWarnings = false) } ?: renderListCard()
         observeState()
     }
 
@@ -214,23 +141,160 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshFolderIndex()
-        updateToday()
+        refreshSpeed()
+        refreshAll()
         val reset = store.consumeResetFlag()
         val sheet = store.sheetUri
         if (!demo && !SendState.running.value && sheet != null && contacts.isNotEmpty() &&
             (reset || store.settings.countryCode != loadedCountryCode)
         ) loadContacts(sheet, showWarnings = false)
+        if (currentPage == R.id.nav_campaigns) renderCampaigns()
     }
 
-    // ------------------------------------------------------------------ sekmeler
+    // ------------------------------------------------------------------ sayfalar
 
-    private fun showTab(i: Int) {
-        pageContacts.visibility = if (i == 0) View.VISIBLE else View.GONE
-        pageMessage.visibility = if (i == 1) View.VISIBLE else View.GONE
-        if (i == 1) updatePreview()
+    private fun showPage(id: Int) {
+        currentPage = id
+        f<View>(R.id.pageSend).visibility = if (id == R.id.nav_send) View.VISIBLE else View.GONE
+        f<View>(R.id.pageCampaigns).visibility = if (id == R.id.nav_campaigns) View.VISIBLE else View.GONE
+        f<View>(R.id.pageTemplates).visibility = if (id == R.id.nav_templates) View.VISIBLE else View.GONE
+        updateStartBar()
+        when (id) {
+            R.id.nav_campaigns -> renderCampaigns()
+            R.id.nav_templates -> renderTemplates()
+            R.id.nav_send -> { renderTemplateChips(); refreshAll() }
+        }
     }
 
-    // ------------------------------------------------------------------ liste
+    private fun updateStartBar() {
+        val running = SendState.running.value || demoLive
+        f<View>(R.id.startBar).visibility =
+            if (currentPage == R.id.nav_send && !running) View.VISIBLE else View.GONE
+    }
+
+    // ------------------------------------------------------------------ GÖNDER sayfası
+
+    private fun setupSendPage() {
+        f<MaterialButton>(R.id.btnSheet).setOnClickListener { openSheetPicker() }
+        f<MaterialButton>(R.id.btnChange).setOnClickListener { openSheetPicker() }
+        f<MaterialButton>(R.id.btnContacts).setOnClickListener { openContactsSheet() }
+
+        val s = store.settings
+        val et = f<TextInputEditText>(R.id.etMessage)
+        et.setText(store.commonMessage)
+        et.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(e: Editable?) {
+                store.commonMessage = e?.toString().orEmpty()
+                refreshAll()
+            }
+        })
+        val tokens = f<LinearLayout>(R.id.tokenRow)
+        for (t in listOf("{ad}", "{ilkad}", "{Merhaba|Selam}")) {
+            val c = chip(t, R.drawable.bg_chip, R.color.wa_green_dark)
+            c.setOnClickListener {
+                val start = et.selectionStart.coerceAtLeast(0)
+                et.text?.insert(start, t)
+            }
+            tokens.addView(c)
+        }
+        f<MaterialButton>(R.id.btnSaveTpl).setOnClickListener { saveAsTemplate() }
+
+        val swCommon = f<MaterialSwitch>(R.id.swSendCommon)
+        swCommon.isChecked = s.sendCommon
+        swCommon.setOnCheckedChangeListener { _, on ->
+            store.settings = store.settings.copy(sendCommon = on)
+            refreshAll()
+        }
+        val swFiles = f<MaterialSwitch>(R.id.swFiles)
+        swFiles.isChecked = s.withFile
+        swFiles.setOnCheckedChangeListener { _, on ->
+            store.settings = store.settings.copy(withFile = on)
+            f<View>(R.id.filesBody).visibility = if (on) View.VISIBLE else View.GONE
+            refreshAll()
+        }
+        f<View>(R.id.filesBody).visibility = if (s.withFile) View.VISIBLE else View.GONE
+        val swCaption = f<MaterialSwitch>(R.id.swCaption)
+        swCaption.isChecked = s.caption
+        swCaption.setOnCheckedChangeListener { _, on ->
+            store.settings = store.settings.copy(caption = on)
+            refreshAll()
+        }
+        f<MaterialButton>(R.id.btnCommonFile).setOnClickListener { pickCommonFile.launch(arrayOf("*/*")) }
+        f<MaterialButton>(R.id.btnClearFile).setOnClickListener {
+            store.commonFileUri = null
+            showCommonFile()
+            refreshAll()
+        }
+        f<MaterialButton>(R.id.btnPrev).setOnClickListener { movePreview(-1) }
+        f<MaterialButton>(R.id.btnNext).setOnClickListener { movePreview(1) }
+
+        // özet satırları
+        val rows = f<LinearLayout>(R.id.summaryRows)
+        for ((key, label) in listOf(
+            "to" to "Alıcı", "pm" to "Kişiye özel mesaj", "file" to "Dosyalı",
+            "eta" to "Tahmini süre", "method" to "Yöntem"
+        )) {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.setPadding(0, dp(4), 0, dp(4))
+            val l = TextView(this)
+            l.text = label
+            l.setTextColor(color(R.color.muted))
+            l.textSize = 14f
+            l.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            row.addView(l)
+            val value = TextView(this)
+            value.text = "—"
+            value.setTextColor(color(R.color.text))
+            value.textSize = 14f
+            value.setTypeface(value.typeface, android.graphics.Typeface.BOLD)
+            row.addView(value)
+            rows.addView(row)
+            summaryValues[key] = value
+        }
+        f<MaterialButtonToggleGroup>(R.id.toggleSpeed).addOnButtonCheckedListener { _, id, isChecked ->
+            if (isChecked) {
+                presets[id]?.let { p ->
+                    store.settings = store.settings.copy(minDelaySec = p.first, maxDelaySec = p.second, breakEvery = p.third)
+                    refreshSummary()
+                }
+            }
+        }
+        refreshSpeed()
+
+        // canlı gönderim kartı
+        f<MaterialButton>(R.id.btnPause).setOnClickListener { WaAccessibilityService.instance?.togglePause() }
+        f<MaterialButton>(R.id.btnStop).setOnClickListener { WaAccessibilityService.instance?.stopJob() }
+        f<MaterialButton>(R.id.btnRetry).setOnClickListener { retry(SendState.campaignId, setOf("error")) }
+        f<MaterialButton>(R.id.btnCloseLive).setOnClickListener {
+            liveClosed = true
+            demoLive = false
+            f<View>(R.id.liveCard).visibility = View.GONE
+            updateStartBar()
+        }
+        f<MaterialButton>(R.id.btnStart).setOnClickListener { start() }
+        showCommonFile()
+        renderTemplateChips()
+    }
+
+    private fun openSheetPicker() {
+        pickSheet.launch(
+            arrayOf(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "text/csv", "text/comma-separated-values", "text/plain",
+                "application/vnd.ms-excel", "application/octet-stream"
+            )
+        )
+    }
+
+    private fun refreshSpeed() {
+        val s = store.settings
+        val id = presets.entries.firstOrNull { it.value.first == s.minDelaySec && it.value.second == s.maxDelaySec }?.key
+        val g = f<MaterialButtonToggleGroup>(R.id.toggleSpeed)
+        if (id != null) g.check(id) else g.clearChecked()
+    }
 
     private fun loadContacts(uri: Uri, showWarnings: Boolean) {
         lifecycleScope.launch {
@@ -241,90 +305,174 @@ class MainActivity : AppCompatActivity() {
                     ContactParser.parse(SheetReader.read(this@MainActivity, uri), cc)
                 }
                 setContacts(result.contacts, displayName(this@MainActivity, uri) ?: "liste")
-                if (showWarnings && result.warnings.isNotEmpty()) {
-                    MaterialAlertDialogBuilder(this@MainActivity)
-                        .setTitle("Listede uyarılar var")
-                        .setMessage(result.warnings.take(30).joinToString("\n"))
-                        .setPositiveButton("Tamam", null)
-                        .show()
+                if (showWarnings) {
+                    toast("${result.contacts.size} kişi yüklendi")
+                    if (result.warnings.isNotEmpty()) {
+                        MaterialAlertDialogBuilder(this@MainActivity)
+                            .setTitle("Listede uyarılar var")
+                            .setMessage(result.warnings.take(30).joinToString("\n"))
+                            .setPositiveButton("Tamam", null)
+                            .show()
+                    }
                 }
             } catch (e: Exception) {
                 setContacts(emptyList(), "")
-                tvSheet.text = "Dosya okunamadı: ${e.message}\n(.xls değil .xlsx veya .csv kullanın)"
+                toast("Dosya okunamadı: ${e.message}  (.xlsx veya .csv kullanın)")
             }
         }
     }
 
-    private fun setContacts(list: List<Contact>, fileName: String) {
+    private fun setContacts(list: List<Contact>, name: String, checkAll: Boolean = false) {
         contacts = list
+        listName = name
         checked.clear()
-        contacts.filter { it.valid && !store.isSent(it.phone) }.forEach { checked.add(it.row) }
+        contacts.filter { it.valid && (checkAll || !store.isSent(it.phone)) }.forEach { checked.add(it.row) }
         previewIndex = 0
-        if (fileName.isNotEmpty()) tvSheet.text = fileName
-        SendState.statuses.value = emptyMap()
-        renderList()
-        updatePreview()
-        val before = contacts.count { it.valid && store.isSent(it.phone) }
-        if (before > 0) tvProgress.text = "$before kişi daha önce gönderildiği için seçilmedi"
+        renderListCard()
+        refreshAll()
     }
 
-    private fun renderList() {
+    private fun renderListCard() {
+        val loaded = contacts.isNotEmpty()
+        f<View>(R.id.emptyBox).visibility = if (loaded) View.GONE else View.VISIBLE
+        f<View>(R.id.loadedBox).visibility = if (loaded) View.VISIBLE else View.GONE
+        f<View>(R.id.btnChange).visibility = if (loaded) View.VISIBLE else View.GONE
+        if (!loaded) return
+        f<TextView>(R.id.tvSheet).text = listName
+        f<TextView>(R.id.tvSheetSub).text = "${contacts.size} kişi"
+        val pm = contacts.count { it.personalMsg }
+        val pf = contacts.count { it.personalFile }
+        val bad = contacts.count { !it.valid }
+        val sent = contacts.count { it.valid && store.isSent(it.phone) }
+        f<TextView>(R.id.chipSel).text = "${checked.size} / ${contacts.size} seçili"
+        setChip(R.id.chipPm, pm, "$pm özel mesaj")
+        setChip(R.id.chipPf, pf, "$pf özel dosya")
+        setChip(R.id.chipBad, bad, "$bad geçersiz")
+        setChip(R.id.chipSent, sent, "$sent gönderilmiş")
+        f<MaterialButton>(R.id.btnContacts).text = "Kişileri gör ve seç (${contacts.size})"
+    }
+
+    private fun setChip(id: Int, n: Int, text: String) {
+        val t = f<TextView>(id)
+        t.visibility = if (n > 0) View.VISIBLE else View.GONE
+        t.text = text
+    }
+
+    private fun openContactsSheet() {
+        if (contacts.isEmpty()) return
+        val d = BottomSheetDialog(this)
+        val view = layoutInflater.inflate(R.layout.sheet_contacts, null)
+        val h = (resources.displayMetrics.heightPixels * 0.85).toInt()
+        d.setContentView(view, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, h))
+        val list = view.findViewById<RecyclerView>(R.id.sheetList)
+        val count = view.findViewById<TextView>(R.id.tvSheetCount)
+        val all = view.findViewById<MaterialCheckBox>(R.id.cbSheetAll)
+        val search = view.findViewById<TextInputEditText>(R.id.etSearch)
+        val adapter = ContactAdapter(onToggle = { c ->
+            if (!checked.remove(c.row)) checked.add(c.row)
+            sheetAdapter?.let { a -> a.checked = checked.toSet(); a.notifyDataSetChanged() }
+            count.text = "${checked.size} / ${contacts.size} seçili"
+            all.isChecked = checked.isNotEmpty() && checked.size == contacts.count { it.valid }
+        }, onPreview = { c ->
+            previewIndex = contacts.indexOf(c).coerceAtLeast(0)
+            d.dismiss()
+            refreshPreview()
+            val sv = f<NestedScrollView>(R.id.pageSend)
+            sv.post { sv.smoothScrollTo(0, f<View>(R.id.previewCard).top) }
+        })
         adapter.items = contacts
         adapter.checked = checked.toSet()
+        adapter.statuses = SendState.statuses.value
         adapter.sentBefore = contacts.filter { store.isSent(it.phone) }.map { it.phone }.toSet()
-        adapter.notifyDataSetChanged()
-        tvEmpty.visibility = if (contacts.isEmpty()) View.VISIBLE else View.GONE
-        list.visibility = if (contacts.isEmpty()) View.GONE else View.VISIBLE
-        updateCounts()
+        adapter.locked = SendState.running.value
+        list.layoutManager = LinearLayoutManager(this)
+        list.adapter = adapter
+        sheetAdapter = adapter
+        count.text = "${checked.size} / ${contacts.size} seçili"
+        all.isChecked = checked.isNotEmpty() && checked.size == contacts.count { it.valid }
+        all.setOnClickListener {
+            checked.clear()
+            if (all.isChecked) contacts.filter { it.valid }.forEach { checked.add(it.row) }
+            adapter.checked = checked.toSet()
+            adapter.notifyDataSetChanged()
+            count.text = "${checked.size} / ${contacts.size} seçili"
+        }
+        search.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(e: Editable?) {
+                val q = e?.toString()?.trim()?.lowercase().orEmpty()
+                adapter.items = if (q.isEmpty()) contacts else contacts.filter {
+                    it.name.lowercase().contains(q) || it.phone.contains(q)
+                }
+                adapter.notifyDataSetChanged()
+            }
+        })
+        view.findViewById<MaterialButton>(R.id.btnSheetDone).setOnClickListener { d.dismiss() }
+        d.setOnDismissListener {
+            sheetAdapter = null
+            refreshAll()
+        }
+        d.behavior.peekHeight = h
+        d.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        d.behavior.skipCollapsed = true
+        d.show()
     }
 
-    private fun toggle(c: Contact) {
-        if (!checked.remove(c.row)) checked.add(c.row)
-        adapter.checked = checked.toSet()
-        adapter.notifyItemChanged(contacts.indexOf(c))
-        updateCounts()
+    // ------------------------------------------------------------------ şablonlar (mesaj kartı)
+
+    private fun renderTemplateChips() {
+        val row = f<LinearLayout>(R.id.templateRow)
+        row.removeAllViews()
+        for (t in TemplateRepo.all()) {
+            val c = chip("❏ " + t.name, R.drawable.bg_chip_gray, R.color.text)
+            c.setOnClickListener {
+                f<TextInputEditText>(R.id.etMessage).setText(t.text)
+                toast("Şablon uygulandı: ${t.name}")
+            }
+            row.addView(c)
+        }
     }
 
-    private fun setAll(on: Boolean) {
-        if (SendState.running.value) return
-        checked.clear()
-        if (on) contacts.filter { it.valid }.forEach { checked.add(it.row) }
-        adapter.checked = checked.toSet()
-        adapter.notifyDataSetChanged()
-        updateCounts()
+    private fun saveAsTemplate() {
+        val text = f<TextInputEditText>(R.id.etMessage).text?.toString().orEmpty().trim()
+        if (text.isEmpty()) {
+            toast("Önce bir mesaj yazın")
+            return
+        }
+        val view = layoutInflater.inflate(R.layout.dialog_template, null)
+        view.findViewById<TextInputEditText>(R.id.etTplText).setText(text)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Şablon olarak kaydet")
+            .setView(view)
+            .setPositiveButton("Kaydet") { _, _ ->
+                val name = view.findViewById<TextInputEditText>(R.id.etTplName).text?.toString()?.trim().orEmpty()
+                val body = view.findViewById<TextInputEditText>(R.id.etTplText).text?.toString()?.trim().orEmpty()
+                if (name.isNotEmpty() && body.isNotEmpty()) {
+                    TemplateRepo.upsert(TemplateRepo.all().firstOrNull { it.name == name }?.id, name, body)
+                    renderTemplateChips()
+                    toast("Şablon kaydedildi")
+                }
+            }
+            .setNegativeButton("Vazgeç", null)
+            .show()
     }
 
-    private fun updateCounts() {
-        val valid = contacts.count { it.valid }
-        tvCount.text = if (contacts.isEmpty()) "" else "${contacts.size} kişi  •  ${checked.size} seçili"
-        cbAll.isChecked = valid > 0 && checked.size == valid
-    }
-
-    // ------------------------------------------------------------------ mesaj / önizleme
-
-    private fun saveMessageOptions() {
-        store.settings = store.settings.copy(
-            sendCommon = cbSendCommon.isChecked,
-            withFile = toggleMode.checkedButtonId == R.id.btnWithFile,
-            caption = swCaption.isChecked,
-        )
-    }
-
-    private fun applyModeUi() {
-        val withFile = toggleMode.checkedButtonId == R.id.btnWithFile
-        swCaption.isEnabled = withFile
-        rowCommonFile.alpha = if (withFile) 1f else 0.4f
-        for (i in 0 until rowCommonFile.childCount) rowCommonFile.getChildAt(i).isEnabled = withFile
-    }
+    // ------------------------------------------------------------------ dosya / önizleme / özet
 
     private fun showCommonFile() {
-        tvCommonFile.text = store.commonFileUri?.let { displayName(this, it) ?: "seçildi" } ?: "Ortak dosya yok"
+        val uri = store.commonFileUri
+        val tv = f<TextView>(R.id.tvCommonFile)
+        tv.text = uri?.let { displayName(this, it) ?: "seçildi" } ?: "Ortak dosya yok"
+        tv.setTextColor(color(if (uri != null) R.color.text else R.color.muted))
+        f<MaterialButton>(R.id.btnCommonFile).text = if (uri != null) "↻ Değiştir" else "＋ Ortak dosya"
+        f<View>(R.id.btnClearFile).visibility = if (uri != null) View.VISIBLE else View.GONE
     }
 
     private fun movePreview(d: Int) {
         if (contacts.isEmpty()) return
         previewIndex = (previewIndex + d + contacts.size) % contacts.size
-        updatePreview()
+        refreshPreview()
     }
 
     private fun refreshFolderIndex() {
@@ -334,9 +482,9 @@ class MainActivity : AppCompatActivity() {
                 try {
                     val map = HashMap<String, Uri>()
                     fun walk(dir: DocumentFile, depth: Int) {
-                        for (f in dir.listFiles()) {
-                            if (f.isDirectory && depth < 2) walk(f, depth + 1)
-                            else if (f.isFile) f.name?.let { map.putIfAbsent(it.lowercase(), f.uri) }
+                        for (x in dir.listFiles()) {
+                            if (x.isDirectory && depth < 2) walk(x, depth + 1)
+                            else if (x.isFile) x.name?.let { map.putIfAbsent(it.lowercase(), x.uri) }
                         }
                     }
                     DocumentFile.fromTreeUri(this@MainActivity, tree)?.let { walk(it, 0) }
@@ -345,39 +493,47 @@ class MainActivity : AppCompatActivity() {
                     null
                 }
             }
-            updatePreview()
+            refreshAll()
         }
     }
 
-    private fun updatePreview() {
-        if (!::tvTo.isInitialized) return
+    private fun refreshAll() {
+        if (!::store.isInitialized) return
+        refreshPreview()
+        refreshSummary()
+        renderListCard()
+    }
+
+    private fun commonName(): String = store.commonFileUri?.let { displayName(this, it) } ?: ""
+
+    private fun refreshPreview() {
         val c = contacts.getOrNull(previewIndex)
+        val msg = f<TextInputEditText>(R.id.etMessage).text?.toString().orEmpty()
+        val iv = f<ImageView>(R.id.ivPreview)
+        val doc = f<TextView>(R.id.tvDoc)
+        val bubble = f<TextView>(R.id.tvBubble)
+        iv.visibility = View.GONE
+        doc.visibility = View.GONE
+        f<TextView>(R.id.tvTime).text = SimpleDateFormat("HH:mm", Locale.US).format(Date()) + "  ✓✓"
         if (c == null) {
-            tvTo.text = "Kişi listesi yüklenmedi"
-            ivPreview.visibility = View.GONE
-            tvDoc.visibility = View.GONE
-            tvBubble.text = etMessage.text?.toString().orEmpty().ifBlank { "(mesaj yok)" }
-            tvNote.text = ""
+            f<TextView>(R.id.tvAvatar).text = "?"
+            f<TextView>(R.id.tvTo).text = "Kişi seçilmedi"
+            f<TextView>(R.id.tvTo2).text = "Örnek görünüm"
+            bubble.text = msg.ifBlank { "Mesajınız burada görünecek." }
+            bubble.visibility = View.VISIBLE
+            f<TextView>(R.id.tvNote).text = ""
             return
         }
-        tvTo.text = "Kime: ${c.name.ifBlank { "-" }}  •  " + (if (c.valid) "+${c.phone}" else "${c.rawPhone} (geçersiz)") +
-            "   (${previewIndex + 1}/${contacts.size})"
-        val s = store.settings.copy(
-            sendCommon = cbSendCommon.isChecked,
-            withFile = toggleMode.checkedButtonId == R.id.btnWithFile,
-            caption = swCaption.isChecked,
-        )
-        val common = store.commonFileUri
-        val plan = Planner.planFor(
-            c, s, etMessage.text?.toString().orEmpty(), common,
-            common?.let { displayName(this, it) } ?: "", folderIndex, store.folderUri != null || demo
-        )
-        // dosya
-        val fileLabel = plan.fileLabel
-        val isImage = Regex("\\.(jpe?g|png|gif|webp|bmp)$", RegexOption.IGNORE_CASE).containsMatchIn(fileLabel)
-        ivPreview.visibility = View.GONE
-        tvDoc.visibility = View.GONE
-        if (fileLabel.isNotEmpty()) {
+        f<TextView>(R.id.tvAvatar).text = c.name.trim().take(1).ifEmpty { "?" }.uppercase()
+        f<TextView>(R.id.tvTo).text = c.name.ifBlank { "-" }
+        f<TextView>(R.id.tvTo2).text = (if (c.valid) "+${c.phone}" else "${c.rawPhone} (geçersiz)") +
+            "   •   ${previewIndex + 1} / ${contacts.size}"
+        val s = store.settings
+        val plan = Planner.planFor(c, s, msg, store.commonFileUri, commonName(), folderIndex,
+            store.folderUri != null || demo)
+        val label = plan.fileLabel
+        val isImage = Regex("\\.(jpe?g|png|gif|webp|bmp)$", RegexOption.IGNORE_CASE).containsMatchIn(label)
+        if (label.isNotEmpty()) {
             val bmp = when {
                 !isImage -> null
                 plan.file != null -> loadThumb(plan.file)
@@ -385,21 +541,53 @@ class MainActivity : AppCompatActivity() {
                 else -> null
             }
             if (bmp != null) {
-                ivPreview.setImageBitmap(bmp)
-                ivPreview.visibility = View.VISIBLE
+                iv.setImageBitmap(bmp)
+                iv.visibility = View.VISIBLE
             } else {
-                tvDoc.text = "▤  $fileLabel"
-                tvDoc.visibility = View.VISIBLE
+                doc.text = "▤  $label"
+                doc.visibility = View.VISIBLE
             }
         }
-        tvBubble.text = plan.text.ifBlank { "(mesaj yok)" }
-        tvBubble.visibility = if (plan.text.isBlank() && fileLabel.isNotEmpty()) View.GONE else View.VISIBLE
+        bubble.text = plan.text.ifBlank { "(mesaj yok)" }
+        bubble.visibility = if (plan.text.isBlank() && label.isNotEmpty()) View.GONE else View.VISIBLE
         val notes = ArrayList<String>()
         if (plan.note.isNotEmpty()) notes += "⚠ ${plan.note}"
-        if (s.caption && s.withFile && fileLabel.isNotEmpty() && plan.text.isNotBlank())
+        if (s.caption && s.withFile && label.isNotEmpty() && plan.text.isNotBlank())
             notes += "Mesaj, dosyanın altına açıklama olarak eklenecek."
         if (c.valid && store.isSent(c.phone)) notes += "Bu kişiye daha önce gönderildi."
-        tvNote.text = notes.joinToString("\n")
+        f<TextView>(R.id.tvNote).text = notes.joinToString("\n")
+    }
+
+    private fun chosen() = contacts.filter { it.row in checked }
+
+    private fun plansFor(list: List<Contact>): List<Plan> {
+        val s = store.settings
+        val msg = f<TextInputEditText>(R.id.etMessage).text?.toString().orEmpty()
+        val name = commonName()
+        return list.map {
+            Planner.planFor(it, s, msg, store.commonFileUri, name, folderIndex, store.folderUri != null || demo)
+        }
+    }
+
+    private fun refreshSummary() {
+        if (summaryValues.isEmpty()) return
+        val s = store.settings
+        val ch = chosen()
+        val plans = plansFor(ch)
+        val problems = plans.count { it.note.isNotEmpty() }
+        val okN = ch.size - problems
+        summaryValues["to"]?.text = "${ch.size} kişi"
+        summaryValues["pm"]?.text = ch.count { it.personalMsg && it.message.isNotBlank() }.toString()
+        summaryValues["file"]?.text =
+            plans.count { it.note.isEmpty() && (it.file != null || it.fileLabel.isNotEmpty()) }.toString()
+        summaryValues["eta"]?.text = if (okN > 0) "~ " + fmtDuration(estimateSeconds(okN, s)) else "—"
+        summaryValues["method"]?.text = if (s.business) "WhatsApp Business" else "WhatsApp"
+        val pr = f<TextView>(R.id.tvProblems)
+        pr.visibility = if (problems > 0) View.VISIBLE else View.GONE
+        pr.text = "⚠  $problems kişide sorun var, atlanacak (önizlemeden bakın)"
+        f<TextView>(R.id.tvStartHint).text = if (ch.isEmpty()) "Önce kişi listesini açın"
+        else "${ch.size} kişi  •  tahmini ${if (okN > 0) fmtDuration(estimateSeconds(okN, s)) else "—"}"
+        f<MaterialButton>(R.id.btnStart).isEnabled = ch.isNotEmpty() && !SendState.running.value
     }
 
     private fun loadThumb(uri: Uri): Bitmap? = try {
@@ -415,17 +603,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun demoImage(): Bitmap {
-        val b = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888)
+        val b = Bitmap.createBitmap(640, 420, Bitmap.Config.ARGB_8888)
         val cv = Canvas(b)
-        val p = Paint().apply {
-            shader = LinearGradient(0f, 0f, 0f, 480f, Color.rgb(40, 120, 160), Color.rgb(160, 200, 60), Shader.TileMode.CLAMP)
-        }
-        cv.drawRect(0f, 0f, 640f, 480f, p)
-        cv.drawCircle(320f, 240f, 100f, Paint().apply { color = Color.rgb(250, 200, 80); isAntiAlias = true })
+        val p = Paint()
+        p.shader = LinearGradient(0f, 0f, 0f, 420f, Color.rgb(40, 120, 160), Color.rgb(160, 200, 60), Shader.TileMode.CLAMP)
+        cv.drawRect(0f, 0f, 640f, 420f, p)
+        val sun = Paint()
+        sun.color = Color.rgb(250, 200, 80)
+        sun.isAntiAlias = true
+        cv.drawCircle(320f, 210f, 90f, sun)
         return b
     }
 
-    // ------------------------------------------------------------------ gönderim
+    // ------------------------------------------------------------------ başlat
 
     private fun start() {
         val service = WaAccessibilityService.instance
@@ -438,130 +628,394 @@ class MainActivity : AppCompatActivity() {
                 .show()
             return
         }
-        val chosen = contacts.filter { it.row in checked }
-        if (chosen.isEmpty()) {
+        val ch = chosen()
+        if (ch.isEmpty()) {
             toast("Gönderilecek kişi seçilmedi.")
             return
         }
-        saveMessageOptions()
         val s = store.settings
-        val commonMsg = etMessage.text?.toString().orEmpty()
+        val commonMsg = f<TextInputEditText>(R.id.etMessage).text?.toString().orEmpty()
         val commonFile = store.commonFileUri
-        val plans = chosen.map {
-            Planner.planFor(it, s, commonMsg, commonFile, "", folderIndex, store.folderUri != null)
-        }
+        val plans = plansFor(ch)
         val problems = plans.count { it.note.isNotEmpty() }
-        val withFile = plans.count { it.note.isEmpty() && (it.file != null || it.fileLabel.isNotEmpty()) }
-        val personal = chosen.count { it.personalMsg && it.message.isNotBlank() }
         val msg = buildString {
-            append("${chosen.size} kişiye gönderilecek.\n\n")
-            append("•  Kişiye özel mesaj: $personal\n")
-            append("•  Ortak mesaj: ${chosen.size - personal}\n")
-            append("•  Dosyalı: $withFile\n")
+            append("${ch.size} kişiye gönderilecek (tahmini ${fmtDuration(estimateSeconds(ch.size - problems, s))}).\n")
             if (problems > 0) append("\n⚠  $problems kişide sorun var (dosya bulunamadı / içerik yok), bunlar atlanacak.\n")
             append("\nBugün gönderilen: ${store.todayCount()} / ${s.dailyLimit}\n\n")
-            append("Gönderim sırasında telefonunuzu kullanabilirsiniz. Ekranın üstündeki küçük panel durumu gösterir; ")
-            append("panel kırmızıyken birkaç saniye ekrana dokunmayın.")
+            append("Gönderim sırasında telefonunuzu kullanabilirsiniz. Üstteki küçük panel kırmızıyken birkaç saniye ")
+            append("ekrana dokunmayın.")
         }
         MaterialAlertDialogBuilder(this)
             .setTitle("Gönderim başlasın mı?")
             .setMessage(msg)
             .setPositiveButton("Başlat") { _, _ ->
-                val ok = service.startJob(
-                    SendJob(chosen, commonMsg, commonFile, commonFile?.let { displayName(this, it) } ?: "",
-                        store.folderUri, s)
-                )
+                val name = commonFile?.let { displayName(this, it) } ?: ""
+                val cid = CampaignRepo.start(listName.ifBlank { "Liste" }, commonMsg, if (s.withFile) name else "",
+                    s.business, ch)
+                val ok = service.startJob(SendJob(ch, commonMsg, commonFile, name, store.folderUri, s, cid))
                 if (!ok) toast("Zaten çalışıyor.")
+                else {
+                    liveClosed = false
+                    f<NestedScrollView>(R.id.pageSend).smoothScrollTo(0, 0)
+                }
             }
             .setNegativeButton("Vazgeç", null)
             .show()
     }
 
+    // ------------------------------------------------------------------ canlı durum
+
     private fun observeState() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch { SendState.serviceOn.collect { on -> banner.visibility = if (on || demo) View.GONE else View.VISIBLE } }
+                launch {
+                    SendState.serviceOn.collect { on ->
+                        f<View>(R.id.bannerPermission).visibility = if (on || demo) View.GONE else View.VISIBLE
+                    }
+                }
                 launch {
                     SendState.running.collect { running ->
-                        btnStart.isEnabled = !running
-                        btnStop.isEnabled = running
-                        btnStart.text = if (running) "Gönderiliyor…" else "WhatsApp ile Gönder"
-                        adapter.locked = running
-                        adapter.notifyDataSetChanged()
-                        updateToday()
+                        if (running) liveClosed = false
+                        renderLive()
+                        updateStartBar()
+                        refreshSummary()
                     }
                 }
-                launch { SendState.progress.collect { if (it.isNotBlank()) tvProgress.text = it } }
-                launch { SendState.countdown.collect { tvCountdown.text = it } }
-                launch { SendState.fraction.collect { progress.setProgressCompat((it * 1000).toInt(), true) } }
+                launch {
+                    SendState.paused.collect {
+                        f<MaterialButton>(R.id.btnPause).text = if (it) "Devam et" else "Duraklat"
+                        renderLive()
+                    }
+                }
+                launch {
+                    SendState.progress.collect { t ->
+                        val parts = t.split("  •  ", limit = 2)
+                        if (parts.size == 2) f<TextView>(R.id.tvLiveName).text = parts[1]
+                    }
+                }
+                launch { SendState.countdown.collect { f<TextView>(R.id.tvLiveCountdown).text = it } }
+                launch {
+                    SendState.hint.collect { h ->
+                        val tv = f<TextView>(R.id.tvLiveHint)
+                        tv.visibility = if (h.text.isBlank()) View.GONE else View.VISIBLE
+                        tv.text = h.text
+                        val pair = when (h.level) {
+                            HintLevel.OK -> R.color.ok_green to R.color.hint_ok_bg
+                            HintLevel.WARN -> R.color.orange to R.color.hint_warn_bg
+                            HintLevel.BUSY -> R.color.red to R.color.hint_busy_bg
+                            HintLevel.INFO -> R.color.muted to R.color.hint_info_bg
+                        }
+                        tv.setTextColor(color(pair.first))
+                        (tv.background?.mutate() as? GradientDrawable)?.setColor(color(pair.second))
+                    }
+                }
                 launch {
                     SendState.statuses.collect { map ->
-                        // gönderilenlerin işaretini kaldır
                         map.filterValues { it.kind == RowKind.OK }.keys.forEach { checked.remove(it) }
-                        adapter.statuses = map
-                        adapter.checked = checked.toSet()
-                        adapter.notifyDataSetChanged()
-                        updateCounts()
-                        updateToday()
+                        sheetAdapter?.let { a ->
+                            a.statuses = map
+                            a.checked = checked.toSet()
+                            a.notifyDataSetChanged()
+                        }
+                        renderLive()
+                        renderListCard()
                     }
                 }
-                launch { SendState.summary.collect { it?.let { s -> showSummary(s) } } }
+                launch { SendState.summary.collect { it?.let { s -> onSummary(s) } } }
             }
         }
     }
 
-    private fun showSummary(s: Summary) {
+    private fun renderLive() {
+        val running = SendState.running.value || demoLive
+        val card = f<MaterialCardView>(R.id.liveCard)
+        val map = SendState.statuses.value
+        val show = running || (!liveClosed && map.isNotEmpty())
+        card.visibility = if (show) View.VISIBLE else View.GONE
+        if (!show) return
+        val total = map.size
+        val ok = map.values.count { it.kind == RowKind.OK }
+        val err = map.values.count { it.kind == RowKind.ERROR }
+        val skip = map.values.count { it.kind == RowKind.SKIP }
+        val done = ok + err + skip
+        val left = (total - done).coerceAtLeast(0)
+        f<TextView>(R.id.tvStatOk).text = ok.toString()
+        f<TextView>(R.id.tvStatErr).text = err.toString()
+        f<TextView>(R.id.tvStatLeft).text = left.toString()
+        f<TextView>(R.id.tvStatEta).text =
+            if (left > 0 && running) "~ " + fmtDuration(estimateSeconds(left, store.settings)) else "—"
+        val frac = if (total > 0) done.toFloat() / total else 0f
+        f<CircularProgressIndicator>(R.id.ring).setProgressCompat((frac * 1000).toInt(), true)
+        f<TextView>(R.id.tvRing).text = "${(frac * 100).toInt()}%"
+        f<TextView>(R.id.tvLiveTitle).text = when {
+            running && SendState.paused.value -> "Duraklatıldı  •  $done / $total"
+            running -> "Gönderim sürüyor  •  $done / $total"
+            else -> "Gönderim bitti"
+        }
+        f<View>(R.id.btnPause).visibility = if (running) View.VISIBLE else View.GONE
+        f<View>(R.id.btnStop).visibility = if (running) View.VISIBLE else View.GONE
+        f<View>(R.id.btnRetry).visibility = if (!running && err > 0) View.VISIBLE else View.GONE
+        f<View>(R.id.btnCloseLive).visibility = if (!running) View.VISIBLE else View.GONE
+        if (!running) {
+            f<TextView>(R.id.tvLiveName).text = "$ok gönderildi, $err hata, $skip atlandı"
+            f<TextView>(R.id.tvLiveCountdown).text = ""
+            f<View>(R.id.tvLiveHint).visibility = View.GONE
+        }
+    }
+
+    private fun onSummary(s: Summary) {
+        renderLive()
         if (s.id <= lastSummaryShown) return
         lastSummaryShown = s.id
         getSharedPreferences("ui", MODE_PRIVATE).edit().putLong("summary", s.id).apply()
-        tvProgress.text = if (s.stopped) "Durduruldu" else "Tamamlandı"
-        MaterialAlertDialogBuilder(this)
-            .setTitle(if (s.stopped) "Gönderim durduruldu" else "Gönderim tamamlandı")
-            .setMessage("✓  Gönderildi: ${s.ok}\n✕  Hata: ${s.error}\n–  Atlandı: ${s.skip}\n\nToplam seçili: ${s.total}")
-            .setPositiveButton("Tamam", null)
-            .setNeutralButton("Raporu paylaş") { _, _ -> shareReport(this, store) }
+        Snackbar.make(f(R.id.bottomNav), (if (s.stopped) "Durduruldu" else "Tamamlandı") +
+            ": ${s.ok} gönderildi, ${s.error} hata", Snackbar.LENGTH_LONG)
+            .setAnchorView(R.id.bottomNav)
+            .setAction("Rapor") { shareReport(this, store) }
             .show()
     }
 
-    private fun updateToday() {
-        if (!::store.isInitialized) return
-        tvToday.text = "Bugün gönderilen: ${store.todayCount()} / ${store.settings.dailyLimit}"
+    // ------------------------------------------------------------------ KAMPANYALAR
+
+    private fun renderCampaigns() {
+        val st = CampaignRepo.stats()
+        val grid = f<GridLayout>(R.id.statsGrid)
+        grid.removeAllViews()
+        val tiles = listOf(
+            Triple("Bugün gönderilen", st[0].toString(), R.color.wa_green_dark),
+            Triple("Bu hafta", st[1].toString(), R.color.text),
+            Triple("Toplam", st[2].toString(), R.color.text),
+            Triple("Başarı oranı", "%${st[3]}", R.color.blue)
+        )
+        val w = (resources.displayMetrics.widthPixels - dp(24)) / 2 - dp(8)
+        for ((label, value, col) in tiles) {
+            val card = MaterialCardView(this)
+            card.radius = dp(14).toFloat()
+            card.strokeColor = color(R.color.border)
+            card.strokeWidth = dp(1)
+            card.cardElevation = 0f
+            card.setCardBackgroundColor(color(R.color.card))
+            val lp = GridLayout.LayoutParams()
+            lp.width = w
+            lp.setMargins(dp(4), dp(4), dp(4), dp(4))
+            card.layoutParams = lp
+            val box = LinearLayout(this)
+            box.orientation = LinearLayout.VERTICAL
+            box.setPadding(dp(14), dp(12), dp(14), dp(12))
+            val l = TextView(this)
+            l.text = label
+            l.setTextColor(color(R.color.muted))
+            l.textSize = 12f
+            box.addView(l)
+            val vv = TextView(this)
+            vv.text = value
+            vv.setTextColor(color(col))
+            vv.textSize = 24f
+            vv.setTypeface(vv.typeface, android.graphics.Typeface.BOLD)
+            box.addView(vv)
+            card.addView(box)
+            grid.addView(card)
+        }
+        val list = f<LinearLayout>(R.id.campaignList)
+        list.removeAllViews()
+        val items = CampaignRepo.all()
+        f<View>(R.id.tvCampEmpty).visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+        for (c in items) {
+            val item = LayoutInflater.from(this).inflate(R.layout.item_campaign, list, false)
+            item.findViewById<TextView>(R.id.tvCampTitle).text = c.listName
+            val state = when {
+                c.stopped -> "durduruldu"
+                c.finished > 0 -> "tamamlandı"
+                else -> "yarım kaldı"
+            }
+            item.findViewById<TextView>(R.id.tvCampSub).text =
+                "${dateFmt.format(Date(c.started))}  •  ${c.total} kişi  •  $state"
+            item.findViewById<TextView>(R.id.tvCampOk).text = "✓ ${c.ok} gönderildi"
+            val e = item.findViewById<TextView>(R.id.tvCampErr)
+            e.text = "✕ ${c.error} hata"
+            e.visibility = if (c.error > 0) View.VISIBLE else View.GONE
+            val sk = item.findViewById<TextView>(R.id.tvCampSkip)
+            sk.text = "– ${c.skip} atlandı"
+            sk.visibility = if (c.skip > 0) View.VISIBLE else View.GONE
+            item.findViewById<TextView>(R.id.tvCampMsg).text = c.message.ifBlank { "(ortak mesaj yok)" } +
+                (if (c.fileName.isNotBlank()) "\n▤ ${c.fileName}" else "")
+            val rb = item.findViewById<MaterialButton>(R.id.btnCampRetry)
+            rb.visibility = if (c.error > 0) View.VISIBLE else View.GONE
+            rb.setOnClickListener { retry(c.id, setOf("error")) }
+            item.findViewById<MaterialButton>(R.id.btnCampAgain).setOnClickListener {
+                retry(c.id, setOf("ok", "error", "skip", "wait"))
+            }
+            item.findViewById<MaterialButton>(R.id.btnCampDetail).setOnClickListener { showCampaignDetail(c) }
+            item.findViewById<MaterialButton>(R.id.btnCampDelete).setOnClickListener {
+                MaterialAlertDialogBuilder(this).setTitle("Kampanya silinsin mi?")
+                    .setMessage("\"${c.listName}\" geçmişten silinir.")
+                    .setPositiveButton("Sil") { _, _ -> CampaignRepo.delete(c.id); renderCampaigns() }
+                    .setNegativeButton("Vazgeç", null).show()
+            }
+            list.addView(item)
+        }
+    }
+
+    private fun showCampaignDetail(c: Campaign) {
+        val names = mapOf("ok" to "✓ Gönderildi", "error" to "✕ Hata", "skip" to "– Atlandı", "wait" to "• Gönderilmedi")
+        val body = c.results.joinToString("\n") { r ->
+            "${r.contact.name.ifBlank { "+" + r.contact.phone }}  —  ${names[r.status] ?: r.status}" +
+                (if (r.note.isNotBlank()) "  (${r.note})" else "")
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(c.listName)
+            .setMessage(body.take(8000))
+            .setPositiveButton("Kapat", null)
+            .setNeutralButton("Rapor") { _, _ -> shareReport(this, store) }
+            .show()
+    }
+
+    private fun retry(cid: String, statuses: Set<String>) {
+        val camp = CampaignRepo.get(cid) ?: return
+        val list = CampaignRepo.contactsWith(cid, statuses)
+        if (list.isEmpty()) {
+            toast("Yeniden gönderilecek kişi yok")
+            return
+        }
+        val label = if (statuses == setOf("error")) "hatalılar" else "tekrar"
+        setContacts(list, "${camp.listName} ($label)", checkAll = true)
+        if (camp.message.isNotBlank()) f<TextInputEditText>(R.id.etMessage).setText(camp.message)
+        liveClosed = true
+        demoLive = false
+        SendState.statuses.value = emptyMap()
+        f<BottomNavigationView>(R.id.bottomNav).selectedItemId = R.id.nav_send
+        toast("${list.size} kişi yeniden gönderime hazır")
+    }
+
+    // ------------------------------------------------------------------ ŞABLONLAR
+
+    private fun renderTemplates() {
+        val list = f<LinearLayout>(R.id.templateList)
+        list.removeAllViews()
+        for (t in TemplateRepo.all()) {
+            val item = LayoutInflater.from(this).inflate(R.layout.item_template, list, false)
+            item.findViewById<TextView>(R.id.tvTplName).text = t.name
+            item.findViewById<TextView>(R.id.tvTplText).text = t.text
+            item.findViewById<MaterialButton>(R.id.btnTplUse).setOnClickListener {
+                f<TextInputEditText>(R.id.etMessage).setText(t.text)
+                f<BottomNavigationView>(R.id.bottomNav).selectedItemId = R.id.nav_send
+                toast("Şablon uygulandı: ${t.name}")
+            }
+            item.findViewById<MaterialButton>(R.id.btnTplEdit).setOnClickListener { editTemplate(t) }
+            item.findViewById<MaterialButton>(R.id.btnTplDelete).setOnClickListener {
+                MaterialAlertDialogBuilder(this).setTitle("Şablon silinsin mi?").setMessage(t.name)
+                    .setPositiveButton("Sil") { _, _ ->
+                        TemplateRepo.delete(t.id)
+                        renderTemplates()
+                        renderTemplateChips()
+                    }
+                    .setNegativeButton("Vazgeç", null).show()
+            }
+            list.addView(item)
+        }
+    }
+
+    private fun editTemplate(t: Template?) {
+        val view = layoutInflater.inflate(R.layout.dialog_template, null)
+        val name = view.findViewById<TextInputEditText>(R.id.etTplName)
+        val text = view.findViewById<TextInputEditText>(R.id.etTplText)
+        name.setText(t?.name.orEmpty())
+        text.setText(t?.text.orEmpty())
+        MaterialAlertDialogBuilder(this)
+            .setTitle(if (t == null) "Yeni şablon" else "Şablonu düzenle")
+            .setView(view)
+            .setPositiveButton("Kaydet") { _, _ ->
+                val n = name.text?.toString()?.trim().orEmpty()
+                val b = text.text?.toString()?.trim().orEmpty()
+                if (n.isEmpty() || b.isEmpty()) {
+                    toast("Şablon adı ve metni gerekli")
+                } else {
+                    TemplateRepo.upsert(t?.id, n, b)
+                    renderTemplates()
+                    renderTemplateChips()
+                    toast("Şablon kaydedildi")
+                }
+            }
+            .setNegativeButton("Vazgeç", null)
+            .show()
     }
 
     // ------------------------------------------------------------------ demo (ekran görüntüleri için)
 
     private fun loadDemo() {
-        etMessage.setText("{Merhaba|Selam} {ilkad}, yeni kampanyamız başladı! Detaylar için bize yazabilirsiniz.")
-        setContacts(ContactParser.demo(), "Kisi_Listesi_Sablonu.xlsx")
-        checked.clear(); checked.addAll(listOf(3, 4, 5))
-        SendState.statuses.value = mapOf(
-            2 to RowStatus(RowKind.OK, "Gönderildi (dosya + mesaj)"),
-            3 to RowStatus(RowKind.SENDING, "Gönderiliyor…"),
-            4 to RowStatus(RowKind.WAIT, "Sırada"),
-            5 to RowStatus(RowKind.WAIT, "Sırada"),
+        f<TextInputEditText>(R.id.etMessage).setText(
+            "{Merhaba|Selam} {ilkad}, yeni kampanyamız başladı! Detaylar için bize yazabilirsiniz."
         )
-        SendState.progress.value = "2 / 4  •  Ayşe Demir"
-        SendState.countdown.value = "Sonraki mesaj: 1:12"
-        SendState.fraction.value = 0.4f
+        if (contacts.isEmpty()) setContacts(ContactParser.demo(), "Kisi_Listesi_Sablonu.xlsx")
+        if (CampaignRepo.all().isEmpty()) {
+            val cs = ContactParser.demo().filter { it.valid }
+            for ((k, okN) in listOf(4, 3, 2).withIndex()) {
+                val id = CampaignRepo.start("Musteriler_${k + 1}.xlsx",
+                    "{Merhaba|Selam} {ilkad}, yeni kampanyamız başladı!", "", false, cs)
+                cs.forEachIndexed { i, c ->
+                    CampaignRepo.record(id, c.row, if (i < okN) "ok" else "error", if (i < okN) "mesaj" else "Numara yok")
+                }
+                CampaignRepo.finish(id, false)
+                Thread.sleep(2)
+            }
+        }
         previewIndex = 2
-        updatePreview()
-        val tab = intent.getIntExtra("tab", 0)
-        tabs.getTabAt(tab)?.select()
-        showTab(tab)
-        if (intent.getBooleanExtra("scroll", false)) {
-            pageMessage.postDelayed({ pageMessage.fullScroll(View.FOCUS_DOWN) }, 600)
+        demoLive = intent.getBooleanExtra("live", false)
+        if (demoLive) {
+            liveClosed = false
+            SendState.statuses.value = mapOf(
+                2 to RowStatus(RowKind.OK, "Gönderildi (dosya + mesaj)"),
+                3 to RowStatus(RowKind.SENDING, "Gönderiliyor…"),
+                4 to RowStatus(RowKind.WAIT, "Sırada"),
+                5 to RowStatus(RowKind.WAIT, "Sırada"),
+            )
+            SendState.progress.value = "2 / 4  •  Ayşe Demir"
+            SendState.countdown.value = "Sonraki mesaj: 1:12"
+            SendState.hint.value = Hint("Arada telefonu kullanabilirsiniz", HintLevel.OK)
         } else {
-            pageMessage.post { pageMessage.scrollTo(0, 0) }
+            liveClosed = true
+            SendState.statuses.value = emptyMap()
         }
-        if (intent.getBooleanExtra("settings", false)) {
-            startActivity(Intent(this, SettingsActivity::class.java))
+        renderLive()
+        val page = when (intent.getStringExtra("page")) {
+            "campaigns" -> R.id.nav_campaigns
+            "templates" -> R.id.nav_templates
+            else -> R.id.nav_send
         }
-        if (intent.getBooleanExtra("panel", false)) {
-            WaAccessibilityService.instance?.demoPanel()
+        f<BottomNavigationView>(R.id.bottomNav).selectedItemId = page
+        showPage(page)
+        val scroll = f<NestedScrollView>(R.id.pageSend)
+        if (intent.getBooleanExtra("scroll", false)) {
+            scroll.postDelayed({ scroll.scrollTo(0, f<View>(R.id.previewCard).top - dp(12)) }, 700)
+        } else {
+            scroll.post { scroll.scrollTo(0, 0) }
         }
+        if (intent.getBooleanExtra("sheet", false)) scroll.postDelayed({ openContactsSheet() }, 800)
+        if (intent.getBooleanExtra("settings", false)) startActivity(Intent(this, SettingsActivity::class.java))
+        if (intent.getBooleanExtra("panel", false)) WaAccessibilityService.instance?.demoPanel()
     }
 
     // ------------------------------------------------------------------ yardımcılar
+
+    private fun chip(text: String, bg: Int, fg: Int): TextView {
+        val t = TextView(this)
+        t.text = text
+        t.setBackgroundResource(bg)
+        t.setTextColor(color(fg))
+        t.textSize = 13f
+        t.setTypeface(t.typeface, android.graphics.Typeface.BOLD)
+        t.setPadding(dp(12), dp(6), dp(12), dp(6))
+        t.gravity = Gravity.CENTER
+        val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        lp.marginEnd = dp(6)
+        t.layoutParams = lp
+        t.isClickable = true
+        t.isFocusable = true
+        return t
+    }
+
+    private fun color(id: Int) = ContextCompat.getColor(this, id)
+    private fun dp(x: Int) = (x * resources.displayMetrics.density).toInt()
 
     private fun keepPermission(uri: Uri) {
         try {
@@ -570,7 +1024,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
     companion object {
         fun shareReport(act: AppCompatActivity, store: Store) {

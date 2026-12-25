@@ -102,6 +102,17 @@ class SettingsActivity : AppCompatActivity() {
                 .show()
         }
         findViewById<TextView>(R.id.tvAbout).text = "WA Toplu Gönderim  •  sürüm $APP_VERSION"
+        val themeGroup = findViewById<com.google.android.material.button.MaterialButtonToggleGroup>(R.id.toggleTheme)
+        themeGroup.check(when (store.theme) { "light" -> R.id.thLight; "dark" -> R.id.thDark; else -> R.id.thSystem })
+        themeGroup.addOnButtonCheckedListener { _, id, isChecked ->
+            if (isChecked) {
+                val t = when (id) { R.id.thLight -> "light"; R.id.thDark -> "dark"; else -> "system" }
+                if (t != store.theme) {
+                    store.theme = t
+                    WaApp.applyTheme(t)
+                }
+            }
+        }
 
         val tvService = findViewById<TextView>(R.id.tvService)
         lifecycleScope.launch {
