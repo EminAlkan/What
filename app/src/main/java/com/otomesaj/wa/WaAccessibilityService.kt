@@ -121,6 +121,12 @@ class WaAccessibilityService : AccessibilityService() {
         SendState.hint.value = Hint("Arada telefonu kullanabilirsiniz", HintLevel.OK)
     }
 
+    fun hideDemoPanel() {
+        if (job?.isActive == true) return
+        overlay?.hide()
+        overlay = null
+    }
+
     // ------------------------------------------------------------------ ana döngü
 
     private suspend fun runJob(j: SendJob) {

@@ -40,6 +40,8 @@ Bunun için Android'in **Erişilebilirlik** iznini kullanır.
 | Telefon | 05xx…, 5xx…, +90 5xx… veya 905xx… (uygulama düzeltir) |
 | Kişiye Özel Mesaj | **Dolu** ise bu mesaj gider, **boş** ise ortak mesaj gider |
 | Kişiye Özel Resim/Belge | **Dolu** ise bu dosya gider, **boş** ise ortak dosya gider. Telefonda sadece dosya adına bakılır; dosya seçtiğiniz klasörde olmalı |
+| E-posta | E-posta kanalı için (isteğe bağlı). E-postada telefon gerekmez |
+| Konu | Kişiye özel e-posta konusu (isteğe bağlı) |
 
 Eski düzen ("Özel Mesaj (E/H)" ve "Özel Belge (E/H)" işaret sütunları) de çalışır.
 
@@ -49,9 +51,9 @@ Eski düzen ("Özel Mesaj (E/H)" ve "Özel Belge (E/H)" işaret sütunları) de 
 - `{ilkad}`: sadece ilk adı
 - `{Merhaba|Selam|İyi günler}`: her kişiye rastgele biri gider. Böylece her mesaj farklı olur.
 
-Hem mesaj hem belge varsa önce mesaj, 2–5 saniye sonra belge gönderilir.
+Hem dosya hem mesaj varsa önce dosya, ardından mesaj gönderilir.
 
-## 4. Kullanım (sürüm 3.0)
+## 4. Kullanım (sürüm 3.1)
 
 Altta dört sekme var: **Gönder**, **Kampanyalar**, **Şablonlar** ve **Ayarlar**.
 
@@ -104,6 +106,18 @@ Alttaki **Gönderimi Başlat** düğmesiyle gönderim başlar. Başlayınca:
 - **Birden fazla dosya** göndermek için noktalı virgülle ayırın: `karne; sertifika`.
 - **Kişinin adından bul:** "Dosya" kartındaki bu anahtarı açarsanız Excel'deki dosya sütununu boş bırakabilirsiniz. Klasörde `Ahmet Yılmaz.pdf` (ya da `ahmet_yilmaz.pdf` veya `05321234567.pdf`) varsa dosya Ahmet'e gider. Adına dosya bulunamayan kişi atlanır ve raporda gösterilir.
 - **Dosya klasörü** doğrudan "Dosya" kartından seçilir. Öğrenci sonuçlarını tek klasöre koyup o klasörü seçmeniz yeterli.
+
+## SMS ve e-posta ile gönderme (tamamen arka planda)
+
+**Gönder** ekranının en üstünde kanal seçilir: **WhatsApp | SMS | E-posta**.
+
+- **SMS:** Telefonunuzun hattından (varsayılan SIM), ekranı hiç açmadan gönderilir. İlk seferde SMS izni istenir. Dosya gönderilmez, sadece mesaj gider. Önizlemede karakter ve SMS sayısı görünür (Türkçe harfler bir SMS'e sığan karakter sayısını 160'tan 70'e düşürür). Operatör SMS ücreti / paketi geçerlidir. Android çok sayıda SMS gönderilince bir onay penceresi gösterebilir: **Her zaman izin ver**'i seçin.
+- **E-posta:** **Ayarlar > E-posta** bölümüne adresinizi ve **uygulama şifresini** girin, **Gmail / Outlook / Yandex** düğmesine basın, **Bağlantıyı test et**. Excel'e **E-posta** sütunu ekleyin (isteğe bağlı **Konu** sütunu). Dosyalar e-postaya ek olarak gider.
+  - Gmail için uygulama şifresi: Google Hesabı > Güvenlik > 2 Adımlı Doğrulama > Uygulama şifreleri.
+
+İki kanalda da gönderim başlayınca uygulamayı kapatıp telefonu kullanabilirsiniz. İlerleme, **Duraklat** ve **Durdur** düğmeleri bildirim çubuğunda görünür.
+
+> WhatsApp kanalı tamamen arka planda çalışamaz: Android, başka bir uygulamanın WhatsApp'ta "Gönder"e basmasına ancak WhatsApp ekranı açıkken izin verir. Bu yüzden her mesajda ekran birkaç saniye WhatsApp'a geçer, sonra kaldığınız uygulamaya döner.
 
 ## 5. Spam / ban riskini azaltmak için
 

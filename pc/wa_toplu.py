@@ -36,7 +36,7 @@ except Exception:  # sürükle-bırak isteğe bağlı
     DND_OK = False
 
 TITLE = "WA Toplu Gönderim"
-APP_VERSION = "3.0"
+APP_VERSION = "3.1"
 EXCEL_EXT = {".xlsx", ".xlsm", ".csv"}
 
 
@@ -636,6 +636,9 @@ def screenshot(args: list[str]) -> int:
     def s_panel():
         shot("09_gonderim_paneli.png")
         app.panel.destroy()
+        app.attributes("-topmost", True)
+        app.lift()
+        app.focus_force()
         app.show("send")
         send.v_channel.set("E-posta")
         send.e_subject.delete(0, "end")
@@ -650,8 +653,10 @@ def screenshot(args: list[str]) -> int:
         st.v["smtp_user"].set("okul@gmail.com")
         st.smtp_preset("smtp.gmail.com", 465, "ssl")
         st.v["smtp_name"].set("Okul Müdürlüğü")
+        app.update()
         try:
-            st.wrap._parent_canvas.yview_moveto(0.55)
+            card = st.e_pass.master.master
+            st.wrap._parent_canvas.yview_moveto(max(0.0, (card.winfo_y() - 10) / max(1, st.wrap.winfo_height())))
         except Exception:
             pass
 

@@ -48,6 +48,8 @@ Liste ilk sayfada olmalı ve ilk satırda başlıklar bulunmalı. Sütunların s
 | Telefon / Numara | 05xx…, 5xx…, +90 5xx… veya 905xx… |
 | Kişiye Özel Mesaj | **Dolu** ise bu mesaj gider. **Boş** ise programdaki ortak mesaj gider. |
 | Kişiye Özel Resim/Belge | **Dolu** ise bu dosya gider. **Boş** ise programda seçilen ortak dosya gider. |
+| E-posta | E-posta ile göndermek için (isteğe bağlı). E-postada telefon gerekmez. |
+| Konu | Kişiye özel e-posta konusu (isteğe bağlı). Boşsa programdaki konu kullanılır. |
 
 Dosya sütununa tam yol (`C:\Users\...\resim.jpg`) ya da sadece dosya adı yazabilirsiniz.
 Sadece dosya adı yazarsanız dosya Excel'in klasöründe ve **Ayarlar > Dosya klasörü**'nde aranır.
@@ -103,6 +105,16 @@ Sağ tarafta şunlar var:
 - Tema
 - Günlük ve veri klasörü
 - "Gönderildi" kayıtlarını sıfırlama
+
+## E-posta ile gönderme
+
+1. **Ayarlar > E-posta (gönderen hesap)** bölümünde e-posta adresinizi ve **uygulama şifresini** girin, **Gmail / Outlook / Yandex** düğmesine basın (sunucu bilgileri kendiliğinden dolar), sonra **Bağlantıyı test et**.
+   - Gmail ve Outlook normal şifreyi kabul etmez. Gmail için: Google Hesabı > Güvenlik > 2 Adımlı Doğrulama'yı açın > **Uygulama şifreleri** > 16 haneli şifreyi buraya yapıştırın.
+   - Şifre bilgisayarınızda Windows'un kendi şifrelemesiyle (DPAPI) saklanır.
+2. Excel'e **E-posta** sütunu ekleyin. İsterseniz **Konu** sütunuyla kişiye özel konu da yazabilirsiniz.
+3. **Yeni Gönderim** ekranının üstünde **Kanal: E-posta**'yı seçin, konuyu yazın (`{ad}` kullanılabilir) ve başlatın.
+
+E-postalar **tamamen arka planda** gider; bilgisayarı kullanmaya devam edebilirsiniz. Mesaj e-postanın metni olur, dosyalar ek olarak gider (toplam en fazla ~24 MB). Dosya eşleştirme kuralları WhatsApp ile aynıdır. E-postada günlük WhatsApp limiti uygulanmaz.
 
 ## Gönderim sırasında
 

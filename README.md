@@ -1,6 +1,6 @@
-# WA Toplu Gönderim 3.0
+# WA Toplu Gönderim 3.1
 
-Excel listesindeki kişilere WhatsApp'tan kişiye özel ya da ortak mesaj ve dosya gönderir.
+Excel listesindeki kişilere **WhatsApp**, **SMS** (Android) ya da **e-posta** ile kişiye özel ya da ortak mesaj ve dosya gönderir.
 
 | Sürüm | İndir | Kılavuz |
 |---|---|---|
@@ -18,7 +18,12 @@ Excel şablonu: [Kisi_Listesi_Sablonu.xlsx](Kisi_Listesi_Sablonu.xlsx)
 - **Kampanya geçmişi:** her gönderim kaydedilir, istatistikler tutulur. **Hatalıları yeniden gönder** tek tıkla yapılır.
 - **Mesaj şablonları:** sık kullanılan mesajları kaydedip tek tıkla kullanabilirsiniz.
 - **Spam koruması:** rastgele aralıklar, mola, günlük limit, gönderim saatleri ve Güvenli / Normal / Hızlı hız ayarları.
+- **Üç kanal:**
+  - **WhatsApp:** bilgisayarda Masaüstü / Web, telefonda WhatsApp uygulaması.
+  - **SMS (Android):** telefonun kendi hattından, tamamen arka planda.
+  - **E-posta (bilgisayar ve Android):** Gmail / Outlook / Yandex hesabınızdan, dosyalar ek olarak, tamamen arka planda.
 - **Arka planda çalışma:**
-  - Bilgisayarda Web yöntemi tamamen arka planda çalışır.
-  - Masaüstü yönteminde ve Android'de, siz cihazı kullanırken araya girmez.
+  - Bilgisayarda Web yöntemi ve e-posta tamamen arka planda çalışır.
+  - Android'de SMS ve e-posta tamamen arka planda çalışır; ilerleme bildirim çubuğunda görünür.
+  - WhatsApp Masaüstü yönteminde ve Android'de WhatsApp gönderirken, siz cihazı kullanırken araya girmez.
 - **Açık ve koyu tema.**

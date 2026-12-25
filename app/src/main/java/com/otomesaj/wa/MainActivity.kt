@@ -1199,6 +1199,7 @@ class MainActivity : AppCompatActivity() {
         if (intent.getBooleanExtra("sheet", false)) scroll.postDelayed({ openContactsSheet() }, 800)
         if (intent.getBooleanExtra("settings", false)) startActivity(Intent(this, SettingsActivity::class.java))
         if (intent.getBooleanExtra("panel", false)) WaAccessibilityService.instance?.demoPanel()
+        else WaAccessibilityService.instance?.hideDemoPanel()
     }
 
     // ------------------------------------------------------------------ yardımcılar
