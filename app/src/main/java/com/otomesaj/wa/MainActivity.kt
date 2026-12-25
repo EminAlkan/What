@@ -548,11 +548,12 @@ class MainActivity : AppCompatActivity() {
         val plan = Planner.planFor(c, s, msg, store.commonFileUri, commonName(), folderIndex,
             store.folderUri != null || demo)
         val label = plan.fileLabel
+        val firstFile = plan.file
         val isImage = Regex("\\.(jpe?g|png|gif|webp|bmp)$", RegexOption.IGNORE_CASE).containsMatchIn(label)
         if (label.isNotEmpty()) {
             val bmp = when {
                 !isImage -> null
-                plan.file != null -> loadThumb(plan.file)
+                firstFile != null -> loadThumb(firstFile)
                 demo -> demoImage()
                 else -> null
             }
