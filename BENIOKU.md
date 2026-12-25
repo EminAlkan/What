@@ -51,44 +51,51 @@ Eski düzen ("Özel Mesaj (E/H)" ve "Özel Belge (E/H)" işaret sütunları) de 
 
 Hem mesaj hem belge varsa önce mesaj, 2–5 saniye sonra belge gönderilir.
 
-## 4. Kullanım (sürüm 2.0)
+## 4. Kullanım (sürüm 3.0)
 
-**Kişiler sekmesi**
+Altta dört sekme var: **Gönder**, **Kampanyalar**, **Şablonlar** ve **Ayarlar**.
 
-- **Excel Aç** ile listenizi seçin.
-- Her satırda kişinin mesajının ve dosyasının özel mi ortak mı olduğu yazar.
-- Kutuya dokunarak kime gönderileceğini seçin. **Tümünü Seç** hepsini işaretler.
-- Geçersiz numaralar soluk görünür ve seçilemez. Daha önce gönderilenler otomatik olarak seçilmez.
-- 👁 simgesi o kişiye gidecek mesajın önizlemesini açar.
+**Gönder** sekmesinde her şey tek sayfada, yukarıdan aşağı:
 
-**Mesaj sekmesi**
+1. **Kişi listesi:** "Excel Aç" ile listenizi seçin.
+   - Etiketlerde seçili kişi, özel mesaj, özel dosya ve geçersiz numara sayıları görünür.
+   - "Kişileri gör ve seç" ekranında arama yapabilir, tek tek ya da tümünü seçebilirsiniz.
+2. **Mesaj:**
+   - Kayıtlı şablonlar mesaj kutusunun üstünde durur, dokununca uygulanır. "☆ Kaydet" yazdığınızı şablon yapar.
+   - {ad} / {ilkad} / {Merhaba|Selam} etiketleri mesaja ekleme yapar.
+3. **Dosya:** "Gönder" açıksa ortak dosya seçebilir ve "mesajı dosyanın altına yaz" seçeneğini kullanabilirsiniz.
+4. **Önizleme:** Kişiye tam olarak ne gideceğini WhatsApp görünümünde gösterir. ‹ › ile kişiler arasında gezin.
+5. **Özet:** Alıcı sayısı, tahmini süre ve hız (Güvenli / Normal / Hızlı).
 
-- **Aşağıdaki Mesajı Gönder:** Özel mesajı boş olanlara ortak mesaj gider.
-- **Sadece mesaj / Mesaj + dosya** seçimi.
-- **Mesajı dosyaya açıklama olarak ekle:** Mesaj, dosyanın altına yazılır.
-- **Ortak dosya seç:** Özel dosyası boş olanlara bu dosya gider.
-- **Önizleme:** Seçili kişiye tam olarak ne gideceğini gösterir. ◀ ▶ ile kişiler arasında gezin.
+Alttaki **Gönderimi Başlat** düğmesiyle gönderim başlar. Başlayınca:
 
-**Gönderim**
-
-- **WhatsApp ile Gönder**'e basın. Sıra her zaman önce dosya, sonra mesaj.
-- Gönderim sırasında **telefonunuzu kullanabilirsiniz.** Ekranın üstünde, diğer uygulamaların üzerinde küçük bir panel durur. Panelde kişi, kalan süre, ilerleme ve **Durdur** düğmesi bulunur. Başlığından sürükleyebilir, "—" ile küçültebilirsiniz.
+- Sayfanın üstünde **canlı gönderim kartı** çıkar. Kartta ilerleme halkası, şu an gönderilen kişi, gönderildi / hata / kalan sayıları, kalan süre ve **Duraklat / Durdur** düğmeleri bulunur.
+- Telefonu kullanırken diğer uygulamaların üstünde koyu renkli küçük bir **panel** durur; panelde de Duraklat ve Durdur düğmeleri var.
   - **Yeşil satır:** Telefonu kullanabilirsiniz.
-  - **Turuncu satır:** Sıradaki mesaj hazır, ekranı birkaç saniye bırakın. Siz dokunurken program araya girmez.
-  - **Kırmızı satır:** Birkaç saniye WhatsApp'ta gönderiliyor, dokunmayın. Bitince kullandığınız uygulamaya geri döner.
-- Telefon kilitliyse kilidi açmanızı bekler. Gönderim sürerken ekran kapanmaz.
-- Bitince özet çıkar (gönderildi / hata / atlandı). Raporu paylaşabilirsiniz.
+  - **Turuncu satır:** Ekranı birkaç saniye bırakın.
+  - **Kırmızı satır:** Birkaç saniye dokunmayın.
+- Bitince kartta sonuç ve **Hatalıları gönder** düğmesi çıkar.
 
-**⚙ Ayarlar**
+**Kampanyalar:**
 
-- Hız ayarları: Güvenli / Normal / Hızlı
-- Mola ve günlük limit
+- Bugün, bu hafta ve toplam gönderilen sayıları ile başarı oranı.
+- Her gönderimin kartı. Kartta şu düğmeler var:
+  - **Hatalıları gönder**
+  - **Tekrar**
+  - **Ayrıntı** (kişi kişi sonuç)
+  - **Sil**
+
+**Şablonlar:** "Yeni şablon" ile ekleyin. Şablonu kullanabilir, düzenleyebilir ya da silebilirsiniz.
+
+**Ayarlar:**
+
+- Hız ve mola, günlük limit
 - Gönderim saatleri
-- "Telefonu kullanırken araya girme" ve "kullandığım uygulamaya dön" seçenekleri
-- WhatsApp Business
-- Açılma bekleme süresi
-- Dosya klasörü ve ülke kodu
-- Rapor, günlük ve kayıt sıfırlama
+- Telefonu kullanırken davranış
+- WhatsApp Business, açılma bekleme süresi
+- Dosya klasörü, ülke kodu
+- **Tema** (Açık / Koyu / Sistem)
+- Rapor ve kayıtlar
 
 ## 5. Spam / ban riskini azaltmak için
 

@@ -54,40 +54,55 @@ Sadece dosya adı yazarsanız dosya Excel'in klasöründe ve **Ayarlar > Dosya k
 
 > Eski düzen de çalışır: "Özel Mesaj (E/H)" ve "Özel Belge (E/H)" işaret sütunları varsa program onlara bakar.
 
-## Ekran
+## Ekran (sürüm 3.0)
 
-- **Sol: Kişiler.** ☐ kutusuyla kime gönderileceğini seçin. **Tümünü Seç** hepsini işaretler.
-  - "Mesaj" ve "Dosya" sütunları kişiye özel mi yoksa ortak mı gideceğini gösterir.
-  - "Durum" sütununda Gönderildi / Hata / Atlandı yazar.
-  - Geçersiz numaralar gri görünür ve seçilemez.
-  - Daha önce gönderilenler otomatik olarak seçilmez.
-- **Orta: Mesaj.**
-  - **Aşağıdaki Mesajı Gönder** işaretliyse, özel mesajı boş olan kişilere kutudaki ortak mesaj gider.
-  - **Gönderim türü:** "Sadece mesaj" ya da "Mesaj + dosya".
-  - **Mesajı dosyaya açıklama olarak ekle:** Mesaj ayrı gitmez, resmin ya da belgenin altına yazılır.
-  - **Ortak dosya seç:** Özel dosyası boş olan kişilere bu dosya gider.
-- **Sağ: Önizleme.** Listede bir kişiye tıklayınca, o kişiye tam olarak ne gideceğini gösterir (resim ve mesaj).
-  Dosya bulunamazsa burada uyarı çıkar.
-- **Alt:**
-  - **WhatsApp ile Gönder** gönderimi başlatır, **İşlem Durdur** durdurur.
-  - **Rapor** sonuç dosyasını Excel'de açar.
-  - **Günlük** ayrıntılı kayıtları gösterir.
-- **⚙ Ayarlar:**
-  - Bekleme süreleri ve hazır hız ayarları (Güvenli / Normal / Hızlı)
-  - Mola ve günlük limit
-  - Gönderim saatleri
-  - Dosya klasörü
-  - Ülke kodu
-  - "Gönderildi" kayıtlarını sıfırlama
+Sol kenar çubuğunda dört bölüm var: **Yeni Gönderim**, **Kampanyalar**, **Şablonlar** ve **Ayarlar**. En altta gönderim yöntemi (Masaüstü / Web) ve tema düğmesi bulunur.
 
-**Mesajda kullanılabilecek kısaltmalar:**
+**Yeni Gönderim**
 
-- `{ad}`: kişinin tam adı
-- `{ilkad}`: sadece ilk adı
-- `{Merhaba|Selam|İyi günler}`: her kişiye bunlardan rastgele biri gider
+1. **Kişi listesi:** Excel'i pencereye sürükleyip bırakın ya da "Dosya seç"e basın. Son kullanılan dosyalar da listelenir.
+   - Etiketlerde seçili kişi sayısı, özel mesaj, özel dosya ve geçersiz numara sayıları görünür.
+   - "Kişileri gör ve seç" ile tablo açılır; burada arama yapabilir ve tek tek seçebilirsiniz.
+2. **Mesaj:**
+   - "Şablon seç…" menüsünden kayıtlı bir mesajı uygulayabilir, "☆ Kaydet" ile yazdığınızı şablon yapabilirsiniz.
+   - {ad} / {ilkad} / {Merhaba|Selam} düğmeleri, imlecin olduğu yere ekleme yapar.
+3. **Dosya:** "Dosya gönder" açıksa ortak dosya ekleyebilir ve "mesajı dosyanın altına yaz" seçeneğini kullanabilirsiniz. Pencereye Excel dışında bir dosya sürüklerseniz ortak dosya olur.
 
-Resim ve videolar fotoğraf olarak, diğer dosyalar (PDF, Word, Excel…) belge olarak gider.
-Hem dosya hem mesaj varsa önce dosya, ardından mesaj gönderilir.
+Sağ tarafta şunlar var:
+
+- **Önizleme:** Seçili kişiye tam olarak ne gideceğini WhatsApp görünümünde gösterir.
+- **Özet:** Alıcı sayısı, tahmini süre ve hız seçimi.
+- **Gönderimi Başlat** düğmesi (kısayol: Ctrl+Enter).
+
+**Gönderim ekranı**
+
+- İlerleme halkası, "şu an" gönderilen kişi ve sonraki mesaja kalan süre.
+- Gönderildi / Hata / Atlandı / Kalan sayıları ve kalan süre.
+- **Duraklat / Devam et** ve **Durdur** düğmeleri.
+- Kişilerin canlı durumu bir tabloda görünür. "Günlük" düğmesi ayrıntılı kayıtları gösterir.
+- Bitince "Raporu aç", "Hatalıları yeniden gönder" ve "Yeni gönderim" düğmeleri çıkar.
+
+**Kampanyalar**
+
+- Bugün, bu hafta ve toplam gönderilen sayıları ile başarı oranı.
+- Geçmiş gönderimlerin listesi. Bir kampanya seçince sonuçları, mesajı ve şu düğmeler görünür:
+  - **Hatalıları yeniden gönder**
+  - **Hepsini tekrar gönder**
+  - **Rapor**
+  - **Sil**
+
+**Şablonlar:** Şablon ekleyin, düzenleyin, silin. "Kullan" düğmesi şablonu doğrudan Yeni Gönderim'e aktarır.
+
+**Ayarlar:**
+
+- Hız ve spam koruması (hazır ayarlar dahil)
+- Gönderim saatleri
+- WhatsApp Masaüstü bekleme süresi
+- WhatsApp Web (gizli tarayıcı, QR bağlantısı)
+- Dosya klasörü ve ülke kodu
+- Tema
+- Günlük ve veri klasörü
+- "Gönderildi" kayıtlarını sıfırlama
 
 ## Gönderim sırasında
 
@@ -127,6 +142,6 @@ Ayarlar ve tarayıcı oturumu `%APPDATA%\WaToplu` klasöründe tutulur.
 ## Kaynak koddan çalıştırma
 
 ```
-pip install selenium openpyxl customtkinter pillow
+pip install selenium openpyxl customtkinter pillow tkinterdnd2
 python wa_toplu.py
 ```

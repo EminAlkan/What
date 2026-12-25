@@ -195,6 +195,7 @@ def pill_button(master, text, command, kind="neutral", **kw):
         "accent": (C["accent_soft"], C["accent_text"], C["accent_soft"]),
     }[kind]
     kw.setdefault("height", 28)
+    kw.setdefault("width", 40)
     kw.setdefault("corner_radius", 14)
     kw.setdefault("font", F(12))
     return ctk.CTkButton(master, text=text, command=command,
