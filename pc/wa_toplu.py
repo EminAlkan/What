@@ -149,7 +149,7 @@ class App(ctk.CTk, DND_BASE):
     # ------------------------------------------------------------------ kenar çubuğu
 
     def _build_sidebar(self):
-        side = ctk.CTkFrame(self, fg_color=SIDE["bg"], corner_radius=0, width=232)
+        side = ctk.CTkFrame(self, fg_color=SIDE["bg"], corner_radius=0, width=214)
         side.pack(side="left", fill="y")
         side.pack_propagate(False)
         self.side = side
@@ -171,9 +171,10 @@ class App(ctk.CTk, DND_BASE):
         for key, label in (("send", "✉    Yeni Gönderim"), ("campaigns", "▤    Kampanyalar"),
                            ("templates", "❏    Şablonlar"), ("settings", "⚙    Ayarlar")):
             row = ctk.CTkFrame(side, fg_color="transparent", height=46)
-            row.pack(fill="x", padx=12, pady=2)
-            bar = ctk.CTkFrame(row, width=4, corner_radius=2, fg_color=SIDE["bg"])
-            bar.pack(side="left", fill="y", pady=8)
+            row.pack(fill="x", padx=10, pady=2)
+            row.pack_propagate(False)
+            bar = ctk.CTkFrame(row, width=4, height=24, corner_radius=2, fg_color=SIDE["bg"])
+            bar.pack(side="left", pady=11)
             b = ctk.CTkButton(row, text=label, anchor="w", height=44, corner_radius=10, font=F(14),
                               fg_color="transparent", hover_color=SIDE["hover"], text_color=SIDE["text"],
                               command=lambda k=key: self.show(k))

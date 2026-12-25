@@ -54,7 +54,7 @@ def page_header(master, title: str, sub: str = ""):
     t.pack(anchor="w")
     st = ctk.CTkLabel(left, text=sub, font=F(13), text_color=C["muted"])
     st.pack(anchor="w")
-    right = ctk.CTkFrame(h, fg_color="transparent")
+    right = ctk.CTkFrame(h, fg_color="transparent", width=1, height=1)
     right.pack(side="right")
     return t, st, right
 
@@ -94,14 +94,21 @@ class SendPage(ctk.CTkFrame):
         body = ctk.CTkFrame(self, fg_color="transparent")
         body.pack(fill="both", expand=True, padx=20, pady=(0, 20))
         body.columnconfigure(0, weight=1)
-        body.columnconfigure(1, weight=0, minsize=370)
+        body.columnconfigure(1, weight=0, minsize=340)
         body.rowconfigure(0, weight=1)
 
         left = ctk.CTkScrollableFrame(body, fg_color="transparent", scrollbar_button_color=C["border"])
         left.grid(row=0, column=0, sticky="nsew", padx=(0, 16))
         self.left = left
-        right_col = ctk.CTkFrame(body, fg_color="transparent", width=370)
-        right_col.grid(row=0, column=1, sticky="nsew")
+        right_wrap = ctk.CTkFrame(body, fg_color="transparent", width=340)
+        right_wrap.grid(row=0, column=1, sticky="nsew")
+        right_wrap.rowconfigure(0, weight=1)
+        right_wrap.columnconfigure(0, weight=1)
+        right_col = ctk.CTkScrollableFrame(right_wrap, fg_color="transparent", width=316,
+                                           scrollbar_button_color=C["bg"], scrollbar_button_hover_color=C["border"])
+        right_col.grid(row=0, column=0, sticky="nsew")
+        self.start_box = Card(right_wrap)
+        self.start_box.grid(row=1, column=0, sticky="ew", pady=(12, 0))
 
         # ---------------------------------------------------------------- 1. Liste
         c1 = Card(left)
@@ -113,10 +120,10 @@ class SendPage(ctk.CTkFrame):
         ctk.CTkLabel(self.empty, text="⇪", font=F(34), text_color=C["accent"]).pack(pady=(22, 0))
         ctk.CTkLabel(self.empty, text="Excel dosyasını buraya sürükleyip bırakın", font=F(15, True),
                      text_color=C["text"]).pack()
-        ctk.CTkLabel(self.empty, text="Sütunlar: Adı Soyadı • Telefon • Kişiye Özel Mesaj • Kişiye Özel Resim",
-                     font=F(12), text_color=C["muted"]).pack(pady=(2, 12))
+        ctk.CTkLabel(self.empty, text="Sütunlar: Adı Soyadı • Telefon • Özel Mesaj • Özel Resim",
+                     font=F(12), text_color=C["muted"], wraplength=360).pack(pady=(2, 12), padx=12)
         primary_button(self.empty, "Dosya seç", app.pick_excel, width=150).pack()
-        self.recent_box = ctk.CTkFrame(self.empty, fg_color="transparent")
+        self.recent_box = ctk.CTkFrame(self.empty, fg_color="transparent", height=1)
         self.recent_box.pack(pady=(10, 18))
 
         self.loaded = ctk.CTkFrame(c1, fg_color="transparent")
@@ -140,7 +147,7 @@ class SendPage(ctk.CTkFrame):
         self.ch_pm = Chip(chips, "0 özel mesaj", "info")
         self.ch_pf = Chip(chips, "0 özel dosya", "info")
         self.ch_bad = Chip(chips, "0 geçersiz", "danger")
-        self.ch_sent = Chip(chips, "0 daha önce gönderildi")
+        self.ch_sent = Chip(chips, "0 gönderildi")
         for ch in (self.ch_total, self.ch_sel, self.ch_pm, self.ch_pf, self.ch_bad, self.ch_sent):
             ch.pack(side="left", padx=(0, 6))
 
@@ -152,11 +159,11 @@ class SendPage(ctk.CTkFrame):
         ctk.CTkCheckBox(tb, text="Tümünü seç", variable=self.v_all, font=F(13, True), text_color=C["text"],
                         checkbox_width=20, checkbox_height=20, fg_color=C["accent"], hover_color=C["accent_hover"],
                         command=self.toggle_all).pack(side="left")
-        self.v_search = tk.StringVar()
-        self.v_search.trace_add("write", lambda *_: self.fill_table())
-        ctk.CTkEntry(tb, textvariable=self.v_search, placeholder_text="Ara: isim veya numara", width=240,
-                     height=32, corner_radius=8, fg_color=C["card2"], border_color=C["border"],
-                     text_color=C["text"]).pack(side="right")
+        self.e_search = ctk.CTkEntry(tb, placeholder_text="Ara: isim veya numara", width=200,
+                                     height=32, corner_radius=8, fg_color=C["card2"], border_color=C["border"],
+                                     text_color=C["text"])
+        self.e_search.pack(side="right")
+        self.e_search.bind("<KeyRelease>", lambda e: self.fill_table())
         tf, self.tree = make_tree(self.table, (
             ("sec", "", 34, "center", False), ("ad", "Adı Soyadı", 170, "w", True),
             ("tel", "Numara", 130, "w", False), ("msg", "Mesaj", 80, "center", False),
@@ -164,7 +171,7 @@ class SendPage(ctk.CTkFrame):
         tf.pack(fill="x")
         self.tree.bind("<Button-1>", self._tree_click)
         self.tree.bind("<<TreeviewSelect>>", self._tree_select)
-        ctk.CTkLabel(self.table, text="☐ kutusuna tıklayarak seçin • satıra tıklayınca önizlemede görünür",
+        ctk.CTkLabel(self.table, text="☐ ile seçin • satıra tıklayınca önizlemede görünür",
                      font=F(11), text_color=C["muted"]).pack(anchor="w", pady=(6, 0))
 
         # ---------------------------------------------------------------- 2. Mesaj
@@ -173,16 +180,14 @@ class SendPage(ctk.CTkFrame):
         head2 = ctk.CTkFrame(c2, fg_color="transparent")
         head2.pack(fill="x", padx=20, pady=(18, 10))
         section_title(head2, "2", "Mesaj").pack(side="left")
-        ghost_button(head2, "Şablon olarak kaydet", self.save_template, width=160, height=32,
-                     font=F(12)).pack(side="right")
         self.v_tpl = tk.StringVar(value="Şablon seç…")
-        self.om_tpl = ctk.CTkOptionMenu(head2, variable=self.v_tpl, values=["Şablon seç…"], width=200, height=32,
+        self.om_tpl = ctk.CTkOptionMenu(head2, variable=self.v_tpl, values=["Şablon seç…"], width=170, height=32,
                                         font=F(12), dropdown_font=F(12), fg_color=C["card2"],
                                         button_color=C["card2"], button_hover_color=C["border"],
                                         text_color=C["text"], dropdown_fg_color=C["card"],
                                         dropdown_text_color=C["text"], dropdown_hover_color=C["accent_soft"],
                                         command=self.use_template, dynamic_resizing=False)
-        self.om_tpl.pack(side="right", padx=8)
+        self.om_tpl.pack(side="right")
 
         self.t_msg = ctk.CTkTextbox(c2, height=150, wrap="word", font=F(14), fg_color=C["card2"],
                                     border_width=1, border_color=C["border"], text_color=C["text"],
@@ -193,13 +198,13 @@ class SendPage(ctk.CTkFrame):
         tools = ctk.CTkFrame(c2, fg_color="transparent")
         tools.pack(fill="x", padx=20, pady=(8, 4))
         ctk.CTkLabel(tools, text="Ekle:", font=F(12), text_color=C["muted"]).pack(side="left", padx=(0, 6))
-        for token, tip in (("{ad}", "tam ad"), ("{ilkad}", "ilk ad"), ("{Merhaba|Selam}", "rastgele")):
-            pill_button(tools, f"{token}  {tip}", lambda t=token: self.insert_token(t), "accent").pack(
-                side="left", padx=(0, 6))
-        self.l_chars = ctk.CTkLabel(tools, text="", font=F(12), text_color=C["muted"])
-        self.l_chars.pack(side="right")
+        for token in ("{ad}", "{ilkad}", "{Merhaba|Selam}"):
+            pill_button(tools, token, lambda t=token: self.insert_token(t), "accent").pack(side="left", padx=(0, 6))
+        ctk.CTkButton(tools, text="☆ Şablon olarak kaydet", height=28, corner_radius=14, font=F(12),
+                      fg_color="transparent", hover_color=C["card2"], text_color=C["accent_text"],
+                      command=self.save_template).pack(side="right")
         self.v_common = tk.BooleanVar(value=s.send_common)
-        ctk.CTkSwitch(c2, text="Excel'de özel mesajı boş olanlara bu mesajı gönder", variable=self.v_common,
+        ctk.CTkSwitch(c2, text="Özel mesajı boş olanlara bu mesajı gönder", variable=self.v_common,
                       font=F(13), text_color=C["text"], progress_color=C["accent"],
                       command=self.refresh_all).pack(anchor="w", padx=20, pady=(8, 18))
 
@@ -208,9 +213,9 @@ class SendPage(ctk.CTkFrame):
         c3.pack(fill="x", pady=(0, 14), padx=(8, 4))
         head3 = ctk.CTkFrame(c3, fg_color="transparent")
         head3.pack(fill="x", padx=20, pady=(18, 10))
-        section_title(head3, "3", "Dosya", "isteğe bağlı").pack(side="left")
+        section_title(head3, "3", "Dosya").pack(side="left")
         self.v_files = tk.BooleanVar(value=s.mode == "file")
-        ctk.CTkSwitch(head3, text="Dosyaları gönder", variable=self.v_files, font=F(13, True),
+        ctk.CTkSwitch(head3, text="Dosya gönder", variable=self.v_files, font=F(13, True),
                       text_color=C["text"], progress_color=C["accent"], command=self._files_changed).pack(side="right")
         self.files_body = ctk.CTkFrame(c3, fg_color="transparent")
         fr = ctk.CTkFrame(self.files_body, fg_color="transparent")
@@ -223,12 +228,11 @@ class SendPage(ctk.CTkFrame):
                                        fg_color="transparent", hover_color=C["card2"], text_color=C["muted"],
                                        command=self.clear_common_file)
         self.v_caption = tk.BooleanVar(value=s.caption)
-        ctk.CTkSwitch(self.files_body, text="Mesajı dosyanın altına açıklama olarak yaz", variable=self.v_caption,
+        ctk.CTkSwitch(self.files_body, text="Mesajı dosyanın altına yaz (açıklama)", variable=self.v_caption,
                       font=F(13), text_color=C["text"], progress_color=C["accent"],
                       command=self.refresh_all).pack(anchor="w", pady=(12, 4))
-        ctk.CTkLabel(self.files_body, text="Excel'de özel dosyası olanlara kendi dosyası gider. "
-                                           "Sıra: önce dosya, sonra mesaj.",
-                     font=F(12), text_color=C["muted"]).pack(anchor="w")
+        ctk.CTkLabel(self.files_body, text="Özel dosyası olanlara kendi dosyası gider. Sıra: önce dosya, sonra mesaj.",
+                     font=F(12), text_color=C["muted"], wraplength=420, justify="left").pack(anchor="w")
         self.files_pad = ctk.CTkFrame(c3, fg_color="transparent", height=8)
         self.files_pad.pack(fill="x")
 
@@ -256,19 +260,19 @@ class SendPage(ctk.CTkFrame):
         self.l_to.pack(anchor="w", pady=(9, 0))
         self.l_to2 = ctk.CTkLabel(who, text="", font=F(11), text_color="#D1F4EA", anchor="w")
         self.l_to2.pack(anchor="w")
-        self.chat = ctk.CTkFrame(phone, fg_color="transparent", height=230)
+        self.chat = ctk.CTkFrame(phone, fg_color="transparent", height=1)
         self.chat.pack(fill="x", padx=10, pady=10)
         self.pv_img = ctk.CTkLabel(self.chat, text="", image=self._blank)
         self.pv_img.pack(anchor="e")
         self.pv_doc = ctk.CTkLabel(self.chat, text="", font=F(13, True), text_color=C["bubble_text"],
                                    fg_color=C["bubble"], corner_radius=10, padx=12, pady=10)
         self.pv_bubble = ctk.CTkLabel(self.chat, text="", font=F(13), text_color=C["bubble_text"],
-                                      fg_color=C["bubble"], corner_radius=10, wraplength=260, justify="left",
+                                      fg_color=C["bubble"], corner_radius=10, wraplength=240, justify="left",
                                       anchor="w", padx=12, pady=8)
         self.pv_bubble.pack(anchor="e", pady=(6, 0))
         self.pv_time = ctk.CTkLabel(self.chat, text="", font=F(10), text_color=C["muted"])
         self.pv_time.pack(anchor="e")
-        self.pv_note = ctk.CTkLabel(pv, text="", font=F(12), text_color=C["warn"], wraplength=320, justify="left")
+        self.pv_note = ctk.CTkLabel(pv, text="", font=F(12), text_color=C["warn"], wraplength=290, justify="left")
         self.pv_note.pack(anchor="w", padx=18, pady=(0, 14))
 
         # ---------------------------------------------------------------- Özet
@@ -293,10 +297,12 @@ class SendPage(ctk.CTkFrame):
                                                 selected_hover_color=C["accent_hover"],
                                                 command=self.speed_changed)
         self.seg_speed.pack(side="right")
-        self.l_problem = Chip(sm, "", "warn")
-        self.b_start = primary_button(sm, "▶   Gönderimi Başlat", self.start, height=52, font=F(16, True))
-        self.b_start.pack(fill="x", padx=18, pady=(16, 6))
-        ctk.CTkLabel(sm, text="Kısayol: Ctrl+Enter", font=F(11), text_color=C["muted"]).pack(pady=(0, 14))
+        ctk.CTkFrame(sm, fg_color="transparent", height=14).pack()
+        self.l_problem = ctk.CTkLabel(self.start_box, text="", font=F(12, True), text_color=C["warn"],
+                                      fg_color=C["warn_soft"], corner_radius=8, wraplength=290, justify="left")
+        self.b_start = primary_button(self.start_box, "▶   Gönderimi Başlat", self.start, height=52, font=F(16, True))
+        self.b_start.pack(fill="x", padx=14, pady=(14, 4))
+        ctk.CTkLabel(self.start_box, text="Kısayol: Ctrl+Enter", font=F(11), text_color=C["muted"]).pack(pady=(0, 10))
 
         self._files_changed(initial=True)
         self.on_common_file()
@@ -346,8 +352,6 @@ class SendPage(ctk.CTkFrame):
         self.refresh_summary()
 
     def _msg_changed(self):
-        n = len(self.t_msg.get("1.0", "end").strip())
-        self.l_chars.configure(text=f"{n} karakter")
         self.refresh_all()
 
     def set_message(self, text: str):
@@ -373,7 +377,7 @@ class SendPage(ctk.CTkFrame):
             self.empty.pack_forget()
             self.loaded.pack(fill="x", padx=20, pady=(0, 20))
             self.l_file.configure(text=tk_safe(app.list_name))
-            self.l_path.configure(text=tk_safe(short(app.s.excel_path, 80)) if app.s.excel_path else "")
+            self.l_path.configure(text=tk_safe(short(str(Path(app.s.excel_path).parent), 46)) if app.s.excel_path else "")
             if not keep_table:
                 self.preview_index = 0
         self.fill_table()
@@ -401,13 +405,17 @@ class SendPage(ctk.CTkFrame):
         self.ch_pf.set(f"{sum(c.personal_file for c in cs)} özel dosya")
         bad = sum(not c.valid for c in cs)
         sent = sum(1 for c in cs if c.valid and app.store.is_sent(c.phone))
-        for ch, n in ((self.ch_bad, bad), (self.ch_sent, sent)):
+        pm = sum(c.personal_msg for c in cs)
+        pf = sum(c.personal_file for c in cs)
+        for ch in (self.ch_pm, self.ch_pf, self.ch_bad, self.ch_sent):
+            ch.pack_forget()
+        for ch, n in ((self.ch_pm, pm), (self.ch_pf, pf), (self.ch_bad, bad), (self.ch_sent, sent)):
             if n:
                 ch.pack(side="left", padx=(0, 6))
             else:
                 ch.pack_forget()
         self.ch_bad.set(f"{bad} geçersiz")
-        self.ch_sent.set(f"{sent} daha önce gönderildi")
+        self.ch_sent.set(f"{sent} önceden gönderildi")
         self.b_table.configure(text=("Tabloyu gizle" if self.table_open else f"Kişileri gör ({len(cs)})"))
         valid = sum(c.valid for c in cs)
         self.v_all.set(valid > 0 and len(app.checked) == valid)
@@ -425,7 +433,7 @@ class SendPage(ctk.CTkFrame):
         if not self.table_open:
             return
         app = self.app
-        q = self.v_search.get().strip().lower()
+        q = self.e_search.get().strip().lower()
         self.tree.delete(*self.tree.get_children())
         tree_tags(self.tree)
         for i, c in enumerate(app.contacts):
@@ -587,7 +595,7 @@ class SendPage(ctk.CTkFrame):
             if p.suffix.lower() in IMAGE_EXT:
                 try:
                     im = Image.open(p)
-                    im.thumbnail((270, 190))
+                    im.thumbnail((250, 150))
                     self._img = ctk.CTkImage(light_image=im, dark_image=im, size=im.size)
                     self.pv_img.configure(image=self._img)
                 except Exception:
@@ -624,8 +632,8 @@ class SendPage(ctk.CTkFrame):
         self.sum_rows["eta"].configure(text=("~ " + fmt_duration(estimate_seconds(ok_n, s))) if ok_n else "—")
         self.sum_rows["method"].configure(text="WhatsApp Web" if s.method == "web" else "WhatsApp Masaüstü")
         if problems:
-            self.l_problem.set(f"⚠  {problems} kişide sorun var, atlanacak (önizlemeden bakın)")
-            self.l_problem.pack(fill="x", padx=18, pady=(10, 0), before=self.b_start)
+            self.l_problem.configure(text=f"⚠  {problems} kişide sorun var, atlanacak (önizlemeden bakın)")
+            self.l_problem.pack(fill="x", padx=14, pady=(12, 0), ipady=6, before=self.b_start)
         else:
             self.l_problem.pack_forget()
         self.b_start.configure(state="normal" if ch and not app.busy() else "disabled")
@@ -886,9 +894,9 @@ class CampaignsPage(ctk.CTkFrame):
         lc = Card(body)
         lc.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
         tf, self.tree = make_tree(lc, (
-            ("tarih", "Tarih", 140, "w", False), ("liste", "Liste", 200, "w", True),
-            ("ok", "Gönderildi", 90, "center", False), ("err", "Hata", 70, "center", False),
-            ("skip", "Atlanan", 80, "center", False)), heights=12)
+            ("tarih", "Tarih", 128, "w", False), ("liste", "Liste", 150, "w", True),
+            ("ok", "Gönderildi", 82, "center", False), ("err", "Hata", 52, "center", False),
+            ("skip", "Atlanan", 66, "center", False)), heights=12)
         tf.pack(fill="both", expand=True, padx=12, pady=12)
         self.tree.bind("<<TreeviewSelect>>", lambda e: self.select())
         self.l_empty = ctk.CTkLabel(lc, text="Henüz kampanya yok.\nİlk gönderiminiz burada listelenecek.",
@@ -897,19 +905,20 @@ class CampaignsPage(ctk.CTkFrame):
         self.dc = Card(body)
         self.dc.grid(row=0, column=1, sticky="nsew")
         self.d_title = ctk.CTkLabel(self.dc, text="Bir kampanya seçin", font=F(17, True), text_color=C["text"],
-                                    anchor="w", wraplength=380, justify="left")
+                                    anchor="w", wraplength=330, justify="left")
         self.d_title.pack(anchor="w", padx=20, pady=(18, 2))
-        self.d_sub = ctk.CTkLabel(self.dc, text="", font=F(12), text_color=C["muted"], anchor="w")
+        self.d_sub = ctk.CTkLabel(self.dc, text="", font=F(12), text_color=C["muted"], anchor="w",
+                                  wraplength=330, justify="left")
         self.d_sub.pack(anchor="w", padx=20)
         chips = ctk.CTkFrame(self.dc, fg_color="transparent")
         chips.pack(fill="x", padx=20, pady=(12, 8))
         self.c_ok = Chip(chips, "", "accent")
         self.c_err = Chip(chips, "", "danger")
         self.c_skip = Chip(chips, "", "warn")
-        for ch in (self.c_ok, self.c_err, self.c_skip):
+        for ch in (self.c_ok, self.c_err):
             ch.pack(side="left", padx=(0, 6))
         self.d_msg = ctk.CTkLabel(self.dc, text="", font=F(13), text_color=C["text"], fg_color=C["card2"],
-                                  corner_radius=10, wraplength=380, justify="left", anchor="w", padx=12, pady=10)
+                                  corner_radius=10, wraplength=320, justify="left", anchor="w", padx=12, pady=10)
         self.d_msg.pack(fill="x", padx=20, pady=(4, 12))
         bf = ctk.CTkFrame(self.dc, fg_color="transparent")
         bf.pack(fill="x", padx=20)
@@ -977,6 +986,10 @@ class CampaignsPage(ctk.CTkFrame):
         self.c_ok.set(f"✓ {c['ok']} gönderildi")
         self.c_err.set(f"✕ {c['error']} hata")
         self.c_skip.set(f"– {c['skip']} atlandı")
+        if c["skip"]:
+            self.c_skip.pack(side="left", padx=(0, 6))
+        else:
+            self.c_skip.pack_forget()
         msg = c.get("message") or "(ortak mesaj yok)"
         if c.get("file"):
             msg += f"\n▤ {Path(c['file']).name}"
@@ -1024,12 +1037,14 @@ class TemplatesPage(ctk.CTkFrame):
 
         body = ctk.CTkFrame(self, fg_color="transparent")
         body.pack(fill="both", expand=True, padx=20, pady=(0, 20))
-        body.columnconfigure(0, weight=3)
-        body.columnconfigure(1, weight=2)
+        body.columnconfigure(0, weight=1)
+        body.columnconfigure(1, weight=1)
         body.rowconfigure(0, weight=1)
         self.list = ctk.CTkScrollableFrame(body, fg_color="transparent", scrollbar_button_color=C["border"])
         self.list.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
-        self.list.columnconfigure((0, 1), weight=1, uniform="c")
+        self.cols = 1
+        self.list.columnconfigure(0, weight=1, uniform="c")
+        self.bind("<Configure>", self._resize)
 
         ed = Card(body)
         ed.grid(row=0, column=1, sticky="nsew", padx=(0, 8))
@@ -1058,20 +1073,29 @@ class TemplatesPage(ctk.CTkFrame):
         primary_button(bf, "Kaydet", self.save, width=120, height=38).pack(side="right")
         ghost_button(bf, "Temizle", self.new, width=90, height=38).pack(side="right", padx=8)
 
+    def _resize(self, e):
+        cols = 2 if e.width > 1250 else 1
+        if cols != self.cols:
+            self.cols = cols
+            self.list.columnconfigure((0, 1), weight=1 if cols == 2 else 0, uniform="c")
+            self.list.columnconfigure(0, weight=1, uniform="c")
+            self.on_show()
+
     def on_show(self):
         for w in self.list.winfo_children():
             w.destroy()
         items = self.app.templates.items
+        n = self.cols
         if not items:
             ctk.CTkLabel(self.list, text="Henüz şablon yok. Sağdan yeni bir şablon oluşturun.", font=F(14),
                          text_color=C["muted"]).grid(row=0, column=0, columnspan=2, pady=40)
         for i, t in enumerate(items):
             card = Card(self.list)
-            card.grid(row=i // 2, column=i % 2, sticky="nsew", padx=6, pady=6)
+            card.grid(row=i // n, column=i % n, sticky="nsew", padx=6, pady=6)
             ctk.CTkLabel(card, text=tk_safe(t["name"]), font=F(15, True), text_color=C["text"],
                          anchor="w").pack(anchor="w", padx=16, pady=(14, 4))
-            ctk.CTkLabel(card, text=tk_safe(short(t["text"], 140)), font=F(12), text_color=C["muted"],
-                         wraplength=280, justify="left", anchor="w").pack(anchor="w", padx=16)
+            ctk.CTkLabel(card, text=tk_safe(short(t["text"], 160)), font=F(12), text_color=C["muted"],
+                         wraplength=360, justify="left", anchor="w").pack(anchor="w", padx=16)
             if t.get("file"):
                 Chip(card, "▤ " + tk_safe(short(Path(t["file"]).name, 30)), "info").pack(anchor="w", padx=16,
                                                                                          pady=(8, 0))
@@ -1150,14 +1174,19 @@ class SettingsPage(ctk.CTkFrame):
         wrap.pack(fill="both", expand=True, padx=20, pady=(0, 20))
         wrap.columnconfigure((0, 1), weight=1, uniform="c")
         self.v = {}
+        self.wrap = wrap
+        self.cards = []
+        self.cols = 2
+        self.bind("<Configure>", self._resize)
 
         def card(r, col, title, sub=""):
             c = Card(wrap)
             c.grid(row=r, column=col, sticky="nsew", padx=8, pady=8)
+            self.cards.append(c)
             ctk.CTkLabel(c, text=title, font=F(15, True), text_color=C["text"]).pack(anchor="w", padx=20, pady=(16, 0))
             if sub:
-                ctk.CTkLabel(c, text=sub, font=F(12), text_color=C["muted"], wraplength=440, justify="left").pack(
-                    anchor="w", padx=20)
+                ctk.CTkLabel(c, text=sub, font=F(12), text_color=C["muted"], wraplength=400, justify="left",
+                             anchor="w").pack(anchor="w", padx=20)
             inner = ctk.CTkFrame(c, fg_color="transparent")
             inner.pack(fill="both", expand=True, padx=20, pady=(10, 16))
             return inner
@@ -1225,6 +1254,15 @@ class SettingsPage(ctk.CTkFrame):
         ctk.CTkButton(f, text="\"Gönderildi\" kayıtlarını sıfırla", height=34, corner_radius=10, font=F(13),
                       fg_color="transparent", border_width=1, border_color=C["danger_soft"], text_color=C["danger"],
                       hover_color=C["danger_soft"], command=self.reset).grid(row=2, column=0, sticky="w", pady=(10, 0))
+
+    def _resize(self, e):
+        cols = 2 if e.width > 1280 else 1
+        if cols == self.cols:
+            return
+        self.cols = cols
+        for i, c in enumerate(self.cards):
+            c.grid_configure(row=i // cols, column=i % cols)
+        self.wrap.columnconfigure(1, weight=1 if cols == 2 else 0, uniform="c" if cols == 2 else "")
 
     def on_show(self):
         s = self.app.s
