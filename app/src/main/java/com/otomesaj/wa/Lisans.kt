@@ -53,6 +53,7 @@ object Lisans {
     )
 
     data class Duyuru(val mesaj: String, val ton: String, val tarih: Long, val surum: String)
+    data class Guncelleme(val surum: String, val link: String, val notlar: String)
 
     private lateinit var sp: SharedPreferences
 
@@ -114,6 +115,42 @@ object Lisans {
     }
 
     fun duyuruKapat(d: Duyuru) = sp.edit().putLong("duyuruKapat", d.tarih).apply()
+
+    /** Panelde (Uygulamalar > Güncelleme) daha yeni sürüm ve Android linki yayınlandıysa. Duyurunun bitişi bunu etkilemez. */
+    fun guncelleme(): Guncelleme? {
+        val j = try { JSONObject(sp.getString("duyuru", null) ?: return null) } catch (_: Exception) { return null }
+        val yeni = j.optString("surum").trim().trimStart('v', 'V')
+        val link = indirmeLinki(j.optString("apk").takeIf { it != "null" } ?: "")
+        if (yeni.isEmpty() || !link.startsWith("https://") || verCmp(yeni, APP_VERSION) <= 0) return null
+        return Guncelleme(yeni, link, j.optString("notlar").takeIf { it != "null" } ?: "")
+    }
+
+    /** "Sonra" denildiyse bu sürüm 20 saat sorulmaz */
+    fun guncellemeSorulsun(surum: String): Boolean {
+        val p = sp.getString("gSonra", "")!!.split("|")
+        return !(p.size == 2 && p[0] == surum && System.currentTimeMillis() - (p[1].toLongOrNull() ?: 0L) < 20 * 3_600_000L)
+    }
+
+    fun guncellemeSonra(surum: String) = sp.edit().putString("gSonra", "$surum|${System.currentTimeMillis()}").apply()
+
+    /** 2.10.0 > 2.9.3 */
+    fun verCmp(a: String, b: String): Int {
+        fun p(v: String) = v.trim().trimStart('v', 'V').split(".").take(3)
+            .map { Regex("^\\d+").find(it)?.value?.toIntOrNull() ?: 0 }.let { it + List(3 - it.size) { 0 } }
+        val x = p(a); val y = p(b)
+        for (i in 0..2) if (x[i] != y[i]) return if (x[i] < y[i]) -1 else 1
+        return 0
+    }
+
+    /** Google Drive paylaşım linkini doğrudan indirme linkine çevirir */
+    fun indirmeLinki(u: String): String {
+        val m = Regex("/file/d/([\\w-]{10,})|[?&]id=([\\w-]{10,})").find(u)
+        if (m != null && u.contains("google.com")) {
+            val id = m.groupValues[1].ifEmpty { m.groupValues[2] }
+            return "https://drive.usercontent.google.com/download?id=$id&export=download&confirm=t"
+        }
+        return u.trim()
+    }
 
     /** "K7P2QX@lisans-merkez-default-rtdb" → (KOD, https://…firebaseio.com) */
     fun cozumle(girdi: String): Pair<String, String>? {

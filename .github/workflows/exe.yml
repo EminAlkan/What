@@ -1,13 +1,21 @@
-name: Windows EXE derle
+# Windows: program (PyInstaller, klasör) + kurulum dosyası (Inno Setup) derlenir, gerçek Windows'ta uçtan uca denenir.
+# Sonuç: Releases > v<SÜRÜM> (WaToplu-Kurulum.exe) ve sabit "exe" sürümü. SURUM_TOKEN varsa açık dağıtım deposuna da.
+# Sürüm: pc/surum.py
+name: Windows kurulumu derle
 
 on:
   push:
     branches: [main]
     paths:
       - "pc/**"
+      - "scripts/**"
       - "Kisi_Listesi_Sablonu.xlsx"
       - ".github/workflows/exe.yml"
   workflow_dispatch:
+
+concurrency:
+  group: exe-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -25,18 +33,22 @@ jobs:
       - name: Paketleri kur
         run: pip install selenium openpyxl customtkinter pillow tkinterdnd2 pyinstaller
 
-      - name: EXE derle
+      - name: Programı derle (klasör)
         working-directory: pc
-        run: >
-          pyinstaller --noconfirm --onefile --windowed --name WaToplu
-          --collect-all selenium --collect-all customtkinter --collect-all tkinterdnd2 --hidden-import openpyxl
-          --icon app.ico --add-data "app.ico;."
-          wa_toplu.py
-
-      - name: EXE kendi kendine test
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath pc\dist\WaToplu.exe -ArgumentList '--selftest', "$PWD\Kisi_Listesi_Sablonu.xlsx", "$PWD\selftest.txt" -Wait -PassThru
+          pyinstaller --noconfirm --onedir --windowed --name WaToplu `
+            --collect-all selenium --collect-all customtkinter --collect-all tkinterdnd2 --hidden-import openpyxl `
+            --icon app.ico --add-data "app.ico;." wa_toplu.py
+          # Windows dışı selenium-manager dosyaları gerekmez (kurulumu küçültür)
+          Get-ChildItem dist\WaToplu\_internal\selenium\webdriver\common -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -in 'linux', 'macos' } | Remove-Item -Recurse -Force
+          "Program klasörü: $([math]::Round(((Get-ChildItem dist\WaToplu -Recurse | Measure-Object Length -Sum).Sum)/1MB,1)) MB"
+
+      - name: Program kendi kendine test
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath pc\dist\WaToplu\WaToplu.exe -ArgumentList '--selftest', "$PWD\Kisi_Listesi_Sablonu.xlsx", "$PWD\selftest.txt" -Wait -PassThru
           Get-Content selftest.txt
           if ($p.ExitCode -ne 0) { exit 1 }
 
@@ -44,35 +56,64 @@ jobs:
         shell: pwsh
         run: |
           python -c "from PIL import Image, ImageDraw; im=Image.new('RGB',(640,480)); d=ImageDraw.Draw(im); [d.line([(0,y),(640,y)], fill=(40+y//4, 120+y//6, 160-y//5)) for y in range(480)]; d.ellipse((220,140,420,340), fill=(250,200,80)); im.save('mehmet_karne.jpg'); open('mehmet_sertifika.pdf','wb').write(b'%PDF-1.4'); open('ahmet_sonuc.pdf','wb').write(b'%PDF-1.4')"
-          $p = Start-Process -FilePath pc\dist\WaToplu.exe -ArgumentList '--screenshot', "$PWD\shots", "$PWD\Kisi_Listesi_Sablonu.xlsx" -PassThru
-          if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Host "zaman asimi" }
+          $p = Start-Process -FilePath pc\dist\WaToplu\WaToplu.exe -ArgumentList '--screenshot', "$PWD\shots", "$PWD\Kisi_Listesi_Sablonu.xlsx" -PassThru
+          if (-not $p.WaitForExit(150000)) { $p.Kill(); Write-Host "zaman asimi" }
           Get-ChildItem shots
           if (Test-Path shots\hata.txt) { Get-Content shots\hata.txt; exit 1 }
+
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+
+      - name: Kurulum dosyasını derle
+        shell: pwsh
+        working-directory: pc/kurulum
+        run: |
+          $v = python -c "import sys;sys.path.insert(0,'..');from surum import SURUM;print(SURUM)"
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DSurum=$v" WaToplu.iss
+          if (!(Test-Path cikti\WaToplu-Kurulum.exe)) { throw "Kurulum derlenemedi" }
+
+      - name: Kurulumu gerçek Windows üzerinde dene (kur / firma ayarı / güncelle / kaldır)
+        shell: pwsh
+        working-directory: pc/kurulum
+        run: ./test.ps1
 
       - name: Ekran görüntülerini ayrı dala koy
         if: always()
         shell: bash
         run: |
-          mkdir -p /tmp/eg && cp shots/* /tmp/eg/ 2>/dev/null || exit 0
+          mkdir -p /tmp/eg && cp shots/* /tmp/eg/ 2>/dev/null; for f in pc/kurulum/goruntu/*.png; do [ -f "$f" ] && cp "$f" "/tmp/eg/kurulum-$(basename "$f")"; done
+          ls /tmp/eg/* >/dev/null 2>&1 || exit 0
           cd /tmp/eg
           git init -q -b ekran-goruntuleri
           git -c user.name=ci -c user.email=ci@example.com add -A
-          git -c user.name=ci -c user.email=ci@example.com commit -q -m "Arayüz ekran görüntüleri ${GITHUB_SHA::7}"
+          git -c user.name=ci -c user.email=ci@example.com commit -q -m "Arayüz ve kurulum ekran görüntüleri ${GITHUB_SHA::7}"
           git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ekran-goruntuleri
 
       - name: Dosyaları hazırla
         shell: pwsh
         run: |
-          Copy-Item pc\dist\WaToplu.exe WaToplu.exe
+          Copy-Item pc\kurulum\cikti\WaToplu-Kurulum.exe WaToplu-Kurulum.exe
           Copy-Item pc\BENIOKU.md Kullanim_Kilavuzu.md
 
-      - name: İndirme linkini yayınla (Releases)
+      - name: Sürüm sayfasına yükle (v<SÜRÜM>)
         shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: bash scripts/yayinla.sh WaToplu-Kurulum.exe Kisi_Listesi_Sablonu.xlsx Kullanim_Kilavuzu.md
+
+      - name: Sabit indirme linki (exe)
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           gh release delete exe --yes --cleanup-tag || true
-          gh release create exe WaToplu.exe Kisi_Listesi_Sablonu.xlsx Kullanim_Kilavuzu.md \
-            --target "$GITHUB_SHA" \
-            --title "WA Toplu Gönderim - Windows (son sürüm)" \
-            --notes "WaToplu.exe dosyasını indirip çift tıklayın. Chrome veya Edge gerekir. Derleme: ${GITHUB_SHA::7}"
+          gh release create exe WaToplu-Kurulum.exe Kisi_Listesi_Sablonu.xlsx Kullanim_Kilavuzu.md \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "WA Toplu Gönderim - Windows (son derleme)" \
+            --notes "WaToplu-Kurulum.exe dosyasını indirip çift tıklayın. Derleme: ${GITHUB_SHA::7}"
+
+      - name: Müşteri indirme deposu (SURUM_TOKEN varsa)
+        continue-on-error: true
+        shell: bash
+        env: { GH_TOKEN: '${{ secrets.SURUM_TOKEN }}' }
+        run: bash scripts/dagit.sh WaToplu-Kurulum.exe:WaToplu-Kurulum.exe

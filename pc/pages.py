@@ -1401,6 +1401,11 @@ class SettingsPage(ctk.CTkFrame):
                       fg_color="transparent", border_width=1, border_color=C["danger_soft"], text_color=C["danger"],
                       hover_color=C["danger_soft"], command=self.reset).grid(row=2, column=0, sticky="w", pady=(10, 0))
 
+        h = card(3, 1, "Lisans", "MC Yönetim > Lisans Paneli'nden verilen lisans. Süre, kanallar ve cihazlar oradan yönetilir.")
+        from lisans_ui import lisans_karti
+        self.lic = lisans_karti(h, app)
+        self.lic.pack(fill="x")
+
     def _resize(self, e):
         cols = 2 if e.width > 1280 else 1
         if cols == self.cols:
@@ -1436,6 +1441,10 @@ class SettingsPage(ctk.CTkFrame):
 
     def on_show(self):
         s = self.app.s
+        try:
+            self.lic.yaz()
+        except Exception:
+            pass
         for key in ("smtp_user", "smtp_name", "smtp_host"):
             self.v[key].set(getattr(s, key))
         self.v["smtp_port"].set(str(s.smtp_port))

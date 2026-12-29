@@ -36,7 +36,7 @@ except Exception:  # sürükle-bırak isteğe bağlı
     DND_OK = False
 
 TITLE = "WA Toplu Gönderim"
-APP_VERSION = "3.1"
+from surum import SURUM as APP_VERSION
 EXCEL_EXT = {".xlsx", ".xlsm", ".csv"}
 
 
@@ -77,6 +77,9 @@ class QueueUI:
 
 class App(ctk.CTk, DND_BASE):
     def __init__(self):
+        from core import app_dir
+        from lisans import Lisans
+        self.lis = Lisans(app_dir())
         self.store = Store()
         self.s: Settings = self.store.load_settings()
         ctk.set_appearance_mode({"dark": "dark", "system": "system"}.get(self.s.theme, "light"))
@@ -128,6 +131,9 @@ class App(ctk.CTk, DND_BASE):
             "settings": SettingsPage(self.content, self),
         }
         self.current = ""
+        from lisans_ui import Guncelleyici, UstSerit
+        self.serit = UstSerit(self)
+        self.guncelleyici = Guncelleyici(self)
         self.apply_tree_style()
         self.show("send")
 
@@ -374,10 +380,100 @@ class App(ctk.CTk, DND_BASE):
         self.worker = threading.Thread(target=wrapper, daemon=True)
         self.worker.start()
 
+    # ------------------------------------------------------------------ lisans
+
+    def basla(self):
+        """Normal açılış: lisans geçerliyse doğrudan, değilse önce lisans penceresi.
+        Güncelleme her durumda denetlenir (süresi dolmuş müşteri de yeni sürümü kurabilsin)."""
+        self.guncelleyici.baslat()
+        if self.lis.izinli():
+            self.lisans_tamam()
+        else:
+            self.lisans_iste()
+
+    def lisans_iste(self):
+        from lisans_ui import LisansPenceresi
+        self.withdraw()
+        LisansPenceresi(self, self.lisans_tamam)
+
+    def lisans_tamam(self):
+        self.deiconify()
+        if not (self.serit.gorunur and self.guncelleyici.g):
+            self.lisans_seridi()
+
+        def bg():
+            self.lis.denetle()
+            self.after(0, sonra)
+
+        def sonra():
+            if not self.lis.izinli() and not (self.busy() and self.campaign_id):
+                self.lisans_iste()
+                return
+            if not (self.serit.gorunur and self.guncelleyici.g):
+                self.lisans_seridi()
+        threading.Thread(target=bg, daemon=True).start()
+        self.after(3 * 3600 * 1000, self._denetim_dongu)
+
+    def _denetim_dongu(self):
+        def bg():
+            self.lis.denetle()
+            self.after(0, lambda: self.lisans_iste() if not self.lis.izinli() and not self.busy() else None)
+        threading.Thread(target=bg, daemon=True).start()
+        self.after(3 * 3600 * 1000, self._denetim_dongu)
+
+    def lisans_seridi(self, zorla_gizle=False):
+        """Lisans uyarısı ya da panelden gelen duyuru (yeni sürüm şeridi yoksa)."""
+        import webbrowser
+        d, dy = self.lis.durum(), self.lis.duyuru()
+        if d.tur == "uyari":
+            l = self.lis.destek_link()
+            self.serit.goster(d.metin, "danger" if d.kritik else "warn",
+                              "Satıcıya yaz" if l else None, (lambda: webbrowser.open(l)) if l else None,
+                              "Kapat", self.serit.gizle)
+        elif dy:
+            ton = {"kritik": "danger", "uyari": "warn"}.get(dy.get("ton"), "info")
+            self.serit.goster(dy.get("mesaj", ""), ton, None, None, "Kapat",
+                              lambda: (self.lis.duyuru_kapat(dy), self.serit.gizle()))
+        else:
+            self.serit.gizle()
+
+    def lisans_uygun(self, s) -> bool:
+        from lisans import OZ_EPOSTA, OZ_WHATSAPP
+        if not self.lis.izinli():
+            self.lisans_iste()
+            return False
+        oz, ad = (OZ_EPOSTA, "E-posta") if s.channel == "email" else (OZ_WHATSAPP, "WhatsApp")
+        if not self.lis.oz(oz):
+            messagebox.showwarning(TITLE, f"{ad} gönderimi lisansınızda yok.\nEklemek için satıcınızla görüşün.")
+            return False
+        return True
+
+    def cikis_guncelleme(self):
+        """Güncelleme kurulumu başladı: program kapanır, kurulum bitince yeniden açılır."""
+        self.stop.set()
+        try:
+            self.pages["send"].collect()
+            self.store.save_settings(self.s)
+        except Exception:
+            pass
+        if self.wa:
+            try:
+                self.wa.quit()
+            except Exception:
+                pass
+        self.destroy()
+
     def start_campaign(self, contacts: list[Contact]):
         from sender import run_campaign
+        from lisans import OZ_DOSYA
+        import dataclasses
+        if not self.lisans_uygun(self.s):
+            return
         s = self.s
-        self.store.save_settings(s)
+        if s.mode == "file" and not self.lis.oz(OZ_DOSYA):
+            s = dataclasses.replace(s, mode="text", match_by_name=False)
+            self.toast.show("Dosya gönderimi lisansınızda yok; yalnız mesaj gidecek", "warn", ms=4000)
+        self.store.save_settings(self.s)
         self.job_contacts = contacts
         self.campaign_id = self.campaigns.start(self.list_name or "Liste", s, contacts)
         sender = self.get_sender()
@@ -531,6 +627,21 @@ def selftest(args: list[str]) -> int:
         core._IDX["key"] = None
         assert core.files_by_name(contacts[0], str(d), ""), "isimden bulunamadı"
         assert core.files_by_name(contacts[1], str(d), ""), "Ayşe Demir -> ayse_demir bulunamadı"
+        # lisans: kod çözme, sürüm karşılaştırma, Drive linki, durumlar
+        import lisans as L
+        assert L.cozumle("k7p2qx@lisans-merkez-default-rtdb") == ("K7P2QX", "https://lisans-merkez-default-rtdb.firebaseio.com")
+        assert L.ver_cmp("3.10.0", "3.9.9") == 1 and L.ver_cmp("v3.3.0", L.SURUM) <= 1
+        assert "usercontent" in L.indirme_linki("https://drive.google.com/file/d/ABCDEFGHIJKL/view")
+        lis = L.Lisans(Path(tempfile.mkdtemp()))
+        assert lis.durum().tur == "kodyok" and not lis.izinli()
+        lis.v.update(kod="K7P2QX", merkez="https://x.firebaseio.com", dogrulandi=__import__("time").time(),
+                     kayit={"ad": "Test", "durum": "aktif", "bitis": "2099-01-01", "ozellikler": {"eposta": False}})
+        assert lis.izinli() and not lis.oz("eposta") and lis.oz("whatsapp")
+        lis.v["kayit"]["durum"] = "kapali"
+        assert lis.durum().tur == "kilit"
+        g = lis.guncelleme({"surum": "99.0.0", "pc": "https://github.com/x/y/releases/download/v99/WaToplu-Kurulum.exe"})
+        assert g and g["surum"] == "99.0.0"
+        assert lis.guncelleme({"surum": L.SURUM, "pc": "https://x"}) is None
         # e-posta: mesaj oluşturma, şifre koruma (DPAPI)
         import mailer
         assert core.unprotect(core.protect("şifre 123")) == "şifre 123"
@@ -662,9 +773,23 @@ def screenshot(args: list[str]) -> int:
 
     def s_mailset():
         shot("11_eposta_ayarlari.png")
+        app.show("send")
+        app.serit.goster("Yeni sürüm var: 3.4.0   (bu bilgisayarda " + APP_VERSION + ")\nE-postada şablon desteği, daha hızlı gönderim",
+                         "accent", "Güncelle", lambda: None, "Sonra", lambda: None)
+
+    def s_guncel():
+        shot("12_guncelleme_seridi.png")
+        from lisans_ui import LisansPenceresi
+        app.serit.gizle()
+        w = LisansPenceresi(app, lambda: None)
+        w.geometry("520x600+300+120")
+        w.after(400, lambda: (w.e.delete(0, "end"), w.e.insert(0, "K7P2QX@lisans-merkez-default-rtdb")))
+
+    def s_lisans():
+        shot("13_lisans.png")
         app.destroy()
 
-    steps = [s_empty, s_loaded, s_table, s_live, s_camps, s_tpl, s_set, s_dark, s_panel, s_mail, s_mailset]
+    steps = [s_empty, s_loaded, s_table, s_live, s_camps, s_tpl, s_set, s_dark, s_panel, s_mail, s_mailset, s_guncel, s_lisans]
 
     def run(i=0):
         try:
@@ -682,11 +807,19 @@ def screenshot(args: list[str]) -> int:
 
 
 def main():
+    if len(sys.argv) >= 3 and sys.argv[1] == "--kurulum-ayari":
+        # Windows kurulum testi: programın yanındaki ayar.json okunabiliyor mu
+        import json
+        from lisans import kurulum_ayari
+        Path(sys.argv[2]).write_text(json.dumps(kurulum_ayari(), ensure_ascii=False), encoding="utf-8")
+        sys.exit(0)
     if len(sys.argv) >= 3 and sys.argv[1] == "--selftest":
         sys.exit(selftest(sys.argv[2:]))
     if len(sys.argv) >= 4 and sys.argv[1] == "--screenshot":
         sys.exit(screenshot(sys.argv[2:]))
-    App().mainloop()
+    app = App()
+    app.basla()
+    app.mainloop()
 
 
 if __name__ == "__main__":

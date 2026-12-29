@@ -211,9 +211,26 @@ class MainActivity : AppCompatActivity() {
         val card = f<MaterialCardView>(R.id.cardLisans)
         val tv = f<TextView>(R.id.tvLisans)
         val btn = f<MaterialButton>(R.id.btnLisans)
+        val btn2 = f<MaterialButton>(R.id.btnLisans2)
+        btn2.visibility = View.GONE
         val d = Lisans.durum()
         val dy = Lisans.duyuru()
+        val g = if (demo) demoGuncelleme() else Lisans.guncelleme()?.takeIf { Lisans.guncellemeSorulsun(it.surum) }
         when {
+            g != null -> {
+                card.visibility = View.VISIBLE
+                card.setCardBackgroundColor(color(R.color.blue_soft))
+                tv.setTextColor(color(R.color.blue))
+                tv.text = "Yeni sürüm var: ${g.surum}  (bu telefonda $APP_VERSION)" +
+                    if (g.notlar.isNotBlank()) "\n" + g.notlar.lineSequence().first().take(120) else ""
+                btn.text = "Güncelle"
+                btn.setOnClickListener {
+                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(g.link))) } catch (_: Exception) { toast("Link açılamadı") }
+                    toast("İndirilen WaToplu.apk dosyasını açıp \"Güncelle\"ye basın. Verileriniz korunur.")
+                }
+                btn2.visibility = View.VISIBLE
+                btn2.setOnClickListener { Lisans.guncellemeSonra(g.surum); renderLisans() }
+            }
             d is Lisans.Durum.Uyari -> {
                 card.visibility = View.VISIBLE
                 card.setCardBackgroundColor(color(if (d.kritik) R.color.red_soft else R.color.hint_warn_bg))
@@ -230,13 +247,16 @@ class MainActivity : AppCompatActivity() {
                 val kritik = dy.ton == "kritik"
                 card.setCardBackgroundColor(color(if (kritik) R.color.red_soft else if (dy.ton == "uyari") R.color.hint_warn_bg else R.color.blue_soft))
                 tv.setTextColor(color(if (kritik) R.color.red else if (dy.ton == "uyari") R.color.orange else R.color.blue))
-                tv.text = dy.mesaj + if (dy.surum.isNotBlank() && dy.surum != APP_VERSION) "\nYeni sürüm: ${dy.surum}" else ""
+                tv.text = dy.mesaj
                 btn.text = "Kapat"
                 btn.setOnClickListener { Lisans.duyuruKapat(dy); card.visibility = View.GONE }
             }
             else -> card.visibility = View.GONE
         }
     }
+
+    private fun demoGuncelleme() = if (intent.getBooleanExtra("guncelleme", false))
+        Lisans.Guncelleme("3.4.0", "https://example.com/WaToplu.apk", "E-postada şablon desteği, daha hızlı gönderim") else null
 
     /** Gönderim öncesi: lisans geçerli mi, bu kanal lisansta açık mı */
     private fun lisansUygun(ch: SendChannel): Boolean {

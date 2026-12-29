@@ -3,11 +3,20 @@ name: APK derle
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "pc/**"
-      - ".github/workflows/exe.yml"
-      - "README.md"
+    paths:
+      - "app/**"
+      - "*.gradle.kts"
+      - "gradle.properties"
+      - "gradle/**"
+      - "pc/surum.py"
+      - "scripts/**"
+      - "Kisi_Listesi_Sablonu.xlsx"
+      - ".github/workflows/apk.yml"
   workflow_dispatch:
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -27,21 +36,80 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: İmza anahtarını hazırla
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::KEYSTORE_BASE64 yok; APK geçici anahtarla imzalanacak. Bu durumda yeni sürüm eskisinin üstüne KURULAMAZ (önce kaldırmak gerekir). README: Sabit imza."
+            exit 0
+          fi
+          KS="$RUNNER_TEMP/upload.jks"
+          # Yapıştırırken araya giren boşluk / satır sonları temizlenir
+          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \r\n\t' | base64 -d > "$KS"
+          trim(){ printf '%s' "$1" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'; }
+          SP=$(trim "$KEYSTORE_PASSWORD"); AL=$(trim "$KEY_ALIAS"); KP=$(trim "$KEY_PASSWORD")
+          echo "::add-mask::$SP"; [ -n "$KP" ] && echo "::add-mask::$KP"
+          if ! LISTE=$(keytool -list -keystore "$KS" -storepass "$SP" 2>&1); then
+            echo "::error::İmza dosyası açılamadı: KEYSTORE_PASSWORD yanlış ya da KEYSTORE_BASE64 bozuk."; echo "$LISTE" | tail -2; exit 1
+          fi
+          ADLAR=$(keytool -list -v -keystore "$KS" -storepass "$SP" 2>/dev/null | sed -n 's/^Alias name: //p')
+          echo "Anahtar dosyasındaki takma ad sayısı: $(printf '%s\n' "$ADLAR" | grep -c .)"
+          BUL=$(printf '%s\n' "$ADLAR" | grep -ixF -- "$AL" | head -1 || true)
+          if [ -z "$BUL" ]; then
+            if [ "$(printf '%s\n' "$ADLAR" | grep -c .)" = "1" ]; then
+              BUL="$ADLAR"; echo "::warning::KEY_ALIAS dosyadaki takma adla eşleşmedi; dosyadaki tek anahtar ($BUL) kullanıldı. KEY_ALIAS gizli değerini düzeltebilirsiniz."
+            else
+              echo "::error::KEY_ALIAS dosyada yok. Dosyadaki takma adlar: $(printf '%s ' $ADLAR)"; exit 1
+            fi
+          fi
+          [ -z "$KP" ] && KP="$SP"
+          if ! keytool -certreq -alias "$BUL" -keystore "$KS" -storepass "$SP" -keypass "$KP" > /dev/null 2>&1; then
+            if keytool -certreq -alias "$BUL" -keystore "$KS" -storepass "$SP" -keypass "$SP" > /dev/null 2>&1; then
+              KP="$SP"; echo "::warning::KEY_PASSWORD yanlış; anahtar dosya şifresiyle açıldı (KEYSTORE_PASSWORD) ve o kullanıldı."
+            else
+              echo "::error::KEY_PASSWORD yanlış: anahtar açılamadı."; exit 1
+            fi
+          fi
+          {
+            echo "KEYSTORE_PATH=$KS"
+            echo "KEYSTORE_PASSWORD=$SP"
+            echo "KEY_ALIAS=$BUL"
+            echo "KEY_PASSWORD=$KP"
+          } >> "$GITHUB_ENV"
+          echo "İmza anahtarı bulundu ve doğrulandı."
+
       - name: APK derle
-        run: gradle assembleDebug --stacktrace
+        run: |
+          if [ -n "${KEYSTORE_PATH:-}" ]; then
+            gradle assembleRelease --stacktrace
+            cp app/build/outputs/apk/release/app-release.apk WaToplu.apk
+          else
+            gradle assembleDebug --stacktrace
+            cp app/build/outputs/apk/debug/app-debug.apk WaToplu.apk
+          fi
 
-      - name: APK dosyasını adlandır
-        run: cp app/build/outputs/apk/debug/app-debug.apk WaToplu.apk
+      - name: Sürüm sayfasına yükle (v<SÜRÜM>)
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: bash scripts/yayinla.sh WaToplu.apk
 
-      - name: İndirme linkini yayınla (Releases)
+      - name: Sabit indirme linki (apk)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete apk --yes --cleanup-tag || true
           gh release create apk WaToplu.apk Kisi_Listesi_Sablonu.xlsx \
-            --target "$GITHUB_SHA" \
-            --title "WA Toplu Gönderim - Android (son sürüm)" \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "WA Toplu Gönderim - Android (son derleme)" \
             --notes "Telefona kurmak için WaToplu.apk dosyasını indirin. Derleme: ${GITHUB_SHA::7}"
+
+      - name: Müşteri indirme deposu (SURUM_TOKEN varsa)
+        continue-on-error: true
+        env: { GH_TOKEN: '${{ secrets.SURUM_TOKEN }}' }
+        run: bash scripts/dagit.sh WaToplu.apk:WaToplu.apk
 
   screenshots:
     needs: build
@@ -127,6 +195,9 @@ jobs:
             adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --ez lisans true
             sleep 8
             adb exec-out screencap -p > shots/13_lisans.png
+            adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --es channel whatsapp --ez guncelleme true
+            sleep 8
+            adb exec-out screencap -p > shots/14_guncelleme.png
             adb logcat -d -b crash > shots/crash.txt || true
             ls -la shots
 

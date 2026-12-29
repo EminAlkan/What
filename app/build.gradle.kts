@@ -3,6 +3,14 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Sürüm tek yerde: pc/surum.py (Windows kurulumu ve Android aynı sürümü taşır)
+val surum: String = Regex("SURUM = \"([0-9.]+)\"").find(rootProject.file("pc/surum.py").readText())!!.groupValues[1]
+val surumKodu: Int = surum.split(".").map { it.toInt() }.let { it[0] * 10000 + it[1] * 100 + it[2] }
+
+// Sabit imza: KEYSTORE_PATH (CI, gizli KEYSTORE_BASE64'ten) tanımlıysa APK her derlemede aynı anahtarla imzalanır.
+// Böylece yeni sürüm eskisinin üstüne kurulur. Tanımlı değilse geçici hata ayıklama anahtarı kullanılır.
+val keystorePath: String? = System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+
 android {
     namespace = "com.otomesaj.wa"
     compileSdk = 35
@@ -11,14 +19,29 @@ android {
         applicationId = "com.otomesaj.wa"
         minSdk = 24
         targetSdk = 35
-        versionCode = 5
-        versionName = "3.2"
+        versionCode = surumKodu
+        versionName = surum
+    }
+
+    signingConfigs {
+        if (keystorePath != null) {
+            create("sabit") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (keystorePath != null) signingConfig = signingConfigs.getByName("sabit")
         }
+    }
+    buildFeatures {
+        buildConfig = true
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
