@@ -47,6 +47,9 @@ class BulkService : Service() {
 
         fun start(ctx: Context, job: SendJob): Boolean {
             if (SendState.running.value) return false
+            Lisans.init(ctx)
+            val oz = if (job.settings.channel == "sms") Lisans.OZ_SMS else Lisans.OZ_EPOSTA
+            if (!Lisans.izinli() || !Lisans.oz(oz)) return false
             pending = job
             SendState.running.value = true
             ContextCompat.startForegroundService(ctx, Intent(ctx, BulkService::class.java))

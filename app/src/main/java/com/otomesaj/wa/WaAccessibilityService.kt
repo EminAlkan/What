@@ -98,6 +98,8 @@ class WaAccessibilityService : AccessibilityService() {
     // ------------------------------------------------------------------ dış arayüz
 
     fun startJob(j: SendJob): Boolean {
+        Lisans.init(this)
+        if (!Lisans.izinli() || !Lisans.oz(Lisans.OZ_WHATSAPP)) return false
         if (job?.isActive == true) return false
         job = scope.launch { runJob(j) }
         return true

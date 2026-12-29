@@ -6,6 +6,7 @@ import androidx.appcompat.app.AppCompatDelegate
 class WaApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        Lisans.init(this)
         CampaignRepo.init(this)
         TemplateRepo.init(this)
         applyTheme(Store(this).theme)

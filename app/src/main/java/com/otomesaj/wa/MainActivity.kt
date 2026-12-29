@@ -136,11 +136,17 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        demo = intent.getBooleanExtra("demo", false)
+        Lisans.init(this)
+        if (!demo && !Lisans.izinli()) {
+            startActivity(Intent(this, LisansActivity::class.java))
+            finish()
+            return
+        }
         setContentView(R.layout.activity_main)
         CampaignRepo.init(this)
         TemplateRepo.init(this)
         store = Store(this)
-        demo = intent.getBooleanExtra("demo", false)
         lastSummaryShown = getSharedPreferences("ui", MODE_PRIVATE).getLong("summary", 0L)
         f<TextView>(R.id.tvVersion).text = "v$APP_VERSION"
 
@@ -175,6 +181,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!demo && !Lisans.izinli()) { lisansEkrani(); return }
+        renderLisans()
+        if (!demo) lifecycleScope.launch {
+            Lisans.denetle(this@MainActivity)
+            if (!Lisans.izinli() && !SendState.running.value) lisansEkrani() else { renderLisans(); applyChannelUi() }
+        }
         refreshFolderIndex()
         refreshSpeed()
         applyChannelUi()
@@ -185,6 +197,67 @@ class MainActivity : AppCompatActivity() {
             (reset || store.settings.countryCode != loadedCountryCode)
         ) loadContacts(sheet, showWarnings = false)
         if (currentPage == R.id.nav_campaigns) renderCampaigns()
+    }
+
+    // ------------------------------------------------------------------ lisans
+
+    private fun lisansEkrani() {
+        startActivity(Intent(this, LisansActivity::class.java))
+        finish()
+    }
+
+    /** Uyarı (süre bitiyor), deneme ve panelden gelen duyuru şeridi */
+    private fun renderLisans() {
+        val card = f<MaterialCardView>(R.id.cardLisans)
+        val tv = f<TextView>(R.id.tvLisans)
+        val btn = f<MaterialButton>(R.id.btnLisans)
+        val d = Lisans.durum()
+        val dy = Lisans.duyuru()
+        when {
+            d is Lisans.Durum.Uyari -> {
+                card.visibility = View.VISIBLE
+                card.setCardBackgroundColor(color(if (d.kritik) R.color.red_soft else R.color.hint_warn_bg))
+                tv.setTextColor(color(if (d.kritik) R.color.red else R.color.orange))
+                tv.text = d.metin
+                btn.text = if (Lisans.destekLink() != null) "Yenile" else "Tamam"
+                btn.setOnClickListener {
+                    val l = Lisans.destekLink()
+                    if (l != null) startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(l))) else card.visibility = View.GONE
+                }
+            }
+            dy != null -> {
+                card.visibility = View.VISIBLE
+                val kritik = dy.ton == "kritik"
+                card.setCardBackgroundColor(color(if (kritik) R.color.red_soft else if (dy.ton == "uyari") R.color.hint_warn_bg else R.color.blue_soft))
+                tv.setTextColor(color(if (kritik) R.color.red else if (dy.ton == "uyari") R.color.orange else R.color.blue))
+                tv.text = dy.mesaj + if (dy.surum.isNotBlank() && dy.surum != APP_VERSION) "\nYeni sürüm: ${dy.surum}" else ""
+                btn.text = "Kapat"
+                btn.setOnClickListener { Lisans.duyuruKapat(dy); card.visibility = View.GONE }
+            }
+            else -> card.visibility = View.GONE
+        }
+    }
+
+    /** Gönderim öncesi: lisans geçerli mi, bu kanal lisansta açık mı */
+    private fun lisansUygun(ch: SendChannel): Boolean {
+        if (demo) { toast("Demo modunda gönderim yapılmaz."); return false }
+        if (!Lisans.izinli()) { lisansEkrani(); return false }
+        if (!Lisans.oz(ozFor(ch))) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("${ch.title} lisansınızda yok")
+                .setMessage("Bu gönderim kanalı lisansınıza dahil değil. Eklemek için satıcınızla görüşün.")
+                .setPositiveButton("Tamam", null)
+                .apply { Lisans.destekLink()?.let { l -> setNeutralButton("Satıcıya yaz") { _, _ -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(l))) } } }
+                .show()
+            return false
+        }
+        return true
+    }
+
+    private fun ozFor(ch: SendChannel) = when (ch) {
+        SendChannel.WHATSAPP -> Lisans.OZ_WHATSAPP
+        SendChannel.SMS -> Lisans.OZ_SMS
+        SendChannel.EMAIL -> Lisans.OZ_EPOSTA
     }
 
     // ------------------------------------------------------------------ sayfalar
@@ -354,9 +427,24 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyChannelUi() {
+        if (!demo) {
+            f<View>(R.id.chWa).isEnabled = Lisans.oz(Lisans.OZ_WHATSAPP)
+            f<View>(R.id.chSms).isEnabled = Lisans.oz(Lisans.OZ_SMS)
+            f<View>(R.id.chMail).isEnabled = Lisans.oz(Lisans.OZ_EPOSTA)
+            if (!Lisans.oz(ozFor(channel()))) {
+                SendChannel.values().firstOrNull { Lisans.oz(ozFor(it)) }?.let { ok ->
+                    store.settings = store.settings.copy(channel = ok.key)
+                    f<MaterialButtonToggleGroup>(R.id.toggleChannel).check(when (ok) {
+                        SendChannel.SMS -> R.id.chSms; SendChannel.EMAIL -> R.id.chMail; else -> R.id.chWa
+                    })
+                }
+            }
+            if (!Lisans.oz(Lisans.OZ_DOSYA) && store.settings.withFile) store.settings = store.settings.copy(withFile = false)
+        }
         val ch = channel()
         f<View>(R.id.tilSubject).visibility = if (ch == SendChannel.EMAIL) View.VISIBLE else View.GONE
-        f<View>(R.id.cardFiles).visibility = if (ch == SendChannel.SMS) View.GONE else View.VISIBLE
+        f<View>(R.id.cardFiles).visibility =
+            if (ch == SendChannel.SMS || (!demo && !Lisans.oz(Lisans.OZ_DOSYA))) View.GONE else View.VISIBLE
         (f<View>(R.id.toggleSpeed).parent as? View)?.visibility =
             if (ch == SendChannel.WHATSAPP) View.VISIBLE else View.GONE
         f<View>(R.id.bannerPermission).visibility =
@@ -734,6 +822,7 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ başlat
 
     private fun start() {
+        if (!lisansUygun(channel())) return
         if (channel() != SendChannel.WHATSAPP) {
             startBackground()
             return
@@ -1137,6 +1226,9 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ demo (ekran görüntüleri için)
 
     private fun loadDemo() {
+        if (intent.getBooleanExtra("lisans", false)) {
+            startActivity(Intent(this, LisansActivity::class.java).putExtra("demo", true))
+        }
         intent.getStringExtra("channel")?.let { ch ->
             store.settings = store.settings.copy(channel = ch,
                 emailSubject = if (ch == "email") "Sınav sonucunuz – {ad}" else store.settings.emailSubject)

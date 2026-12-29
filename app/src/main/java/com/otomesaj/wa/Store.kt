@@ -8,7 +8,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-const val APP_VERSION = "3.1"
+const val APP_VERSION = "3.2"
 
 data class SendSettings(
     val minDelaySec: Int = 45,

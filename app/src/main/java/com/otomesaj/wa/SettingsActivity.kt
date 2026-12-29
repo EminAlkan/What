@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
 import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
@@ -76,6 +77,7 @@ class SettingsActivity : AppCompatActivity() {
         showFolder()
 
         setupMail()
+        setupLisans()
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
         findViewById<MaterialButton>(R.id.btnService).setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -132,6 +134,58 @@ class SettingsActivity : AppCompatActivity() {
         super.onPause()
         save()
         saveMail()
+    }
+
+    // ------------------------------------------------------------------ lisans
+
+    private fun setupLisans() {
+        renderLisans()
+        findViewById<MaterialButton>(R.id.btnLicCheck).setOnClickListener { b ->
+            b.isEnabled = false
+            lifecycleScope.launch {
+                Lisans.denetle(this@SettingsActivity, zorla = true)
+                b.isEnabled = true
+                renderLisans()
+                android.widget.Toast.makeText(this@SettingsActivity,
+                    if (Lisans.izinli()) "Lisans güncel." else "Lisans geçerli değil.", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+        findViewById<MaterialButton>(R.id.btnLicContact).setOnClickListener {
+            Lisans.destekLink()?.let { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(it))) }
+        }
+        findViewById<MaterialButton>(R.id.btnLicChange).setOnClickListener {
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("Lisans kodu değiştirilsin mi?")
+                .setMessage("Bu cihazdaki lisans kaldırılır, yeni kod girmeniz istenir. Kişi listeleri ve geçmiş silinmez.")
+                .setPositiveButton("Değiştir") { _, _ ->
+                    Lisans.cikis()
+                    startActivity(android.content.Intent(this, LisansActivity::class.java)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                    finish()
+                }
+                .setNegativeButton("Vazgeç", null).show()
+        }
+    }
+
+    private fun renderLisans() {
+        val k = Lisans.kayit()
+        findViewById<TextView>(R.id.tvLicFirm).text = k?.ad?.ifBlank { null } ?: "Lisans yok"
+        val t = k?.let { Lisans.gunKaldi(it.bitis) }
+        val oz = mapOf(Lisans.OZ_WHATSAPP to "WhatsApp", Lisans.OZ_SMS to "SMS", Lisans.OZ_EPOSTA to "E-posta", Lisans.OZ_DOSYA to "Dosya")
+        val kapali = oz.filterKeys { !Lisans.oz(it) }.values
+        val son = Lisans.sonDenetim
+        findViewById<TextView>(R.id.tvLicInfo).text = buildString {
+            append("Firma kodu: ${Lisans.kod.ifBlank { "—" }}\n")
+            append(when {
+                k == null -> ""
+                t == null -> "Süresiz lisans"
+                t < 0 -> "Süresi ${Lisans.tr(k.bitis)} tarihinde doldu"
+                else -> (if (k.deneme) "Deneme • " else "") + "Bitiş: ${Lisans.tr(k.bitis)} ($t gün)"
+            })
+            if (kapali.isNotEmpty()) append("\nLisansta olmayan: " + kapali.joinToString(", "))
+            if (son > 0) append("\nSon kontrol: " + java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale("tr")).format(java.util.Date(son)))
+        }
+        findViewById<View>(R.id.btnLicContact).visibility = if (Lisans.destekLink() != null) View.VISIBLE else View.GONE
     }
 
     // ------------------------------------------------------------------ e-posta hesabı

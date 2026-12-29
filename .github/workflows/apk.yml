@@ -124,6 +124,9 @@ jobs:
             adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --es channel email --ez settings true
             sleep 10
             adb exec-out screencap -p > shots/12_eposta_ayar.png
+            adb shell am start -n com.otomesaj.wa/.MainActivity --ez demo true --ez lisans true
+            sleep 8
+            adb exec-out screencap -p > shots/13_lisans.png
             adb logcat -d -b crash > shots/crash.txt || true
             ls -la shots
 
