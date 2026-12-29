@@ -5,7 +5,11 @@ Mesajlar telefonunuzdaki WhatsApp numarasından gider. Telefon, WhatsApp Web'e b
 
 ## Kurulum
 
-1. `WaToplu.exe` dosyasını indirin. Kurulum gerekmez, çift tıklayıp açın.
+1. Satıcınızın gönderdiği **WaToplu-Kurulum-...exe** dosyasını açın ve **İleri** deyin. Kurulum masaüstüne simge koyar.
+   - Firmanıza özel dosyada lisans kodunuz içindedir; program açılınca kod kendiliğinden girilir.
+   - Genel kurulumu (**WaToplu-Kurulum.exe**) kullandıysanız ilk açılışta satıcınızın gönderdiği kodu (ör. `K7P2QX@lisans-merkez-default-rtdb`) yapıştırın.
+   - Windows uyarı verirse: **Ek bilgi → Yine de çalıştır**.
+   - **Güncelleme:** yeni sürüm çıkınca program açılışta üstte "Yeni sürüm var" der. **Güncelle**'ye basın; program kendini kurup yeniden açılır, lisansınız ve listeleriniz korunur.
    Windows "Bilgisayarınız korundu" uyarısı verirse **Ek bilgi > Yine de çalıştır**'a basın. Program imzasız olduğu için bu uyarı çıkar.
 2. Üst kısımdan **gönderim yöntemini** seçin.
 

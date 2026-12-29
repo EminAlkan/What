@@ -8,3 +8,5 @@ __pycache__/
 pc/build/
 pc/dist/
 *.spec
+pc/kurulum/cikti/
+pc/kurulum/goruntu/
